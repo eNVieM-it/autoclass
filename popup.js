@@ -1356,12 +1356,25 @@ function bindEvents() {
                     state.knownClassStudents = res.allClassStudents;
                 }
                 const colNote = res.columnLabel ? ` (${res.columnLabel})` : '';
-                const extNote = res.externatSkippedCount > 0
-                    ? ` · Екстернат пропущено: ${res.externatSkippedCount}`
-                    : '';
-                showStatus(`Присутні: ${res.presentCount} · Поставлено «Н»${colNote}: ${res.markedCount}${extNote}`, 'success');
+                if (res.markedCount === 0) {
+                    const reasons = [];
+                    if (res.presentCount > 0) reasons.push(`присутні: ${res.presentCount}`);
+                    if (res.alreadyMarkedCount > 0) reasons.push(`вже є «Н»: ${res.alreadyMarkedCount}`);
+                    if (res.skippedWithGradeCount > 0) reasons.push(`є оцінки/позначки: ${res.skippedWithGradeCount}`);
+                    if (res.externatSkippedCount > 0) reasons.push(`екстернат: ${res.externatSkippedCount}`);
+                    if (res.noInputCount > 0) reasons.push(`немає поля вводу: ${res.noInputCount}`);
+                    const detailsStr = reasons.length > 0 ? ` (${reasons.join(', ')})` : '';
+                    showStatus(`Нових «Н» не поставлено${colNote}${detailsStr}.`, 'warning');
+                } else {
+                    const extNote = res.externatSkippedCount > 0
+                        ? ` · Екстернат пропущено: ${res.externatSkippedCount}`
+                        : '';
+                    showStatus(`Присутні: ${res.presentCount} · Поставлено «Н»${colNote}: ${res.markedCount}${extNote}`, 'success');
+                }
                 if (res.markedStudents?.length > 0) {
                     showDetails('Поставлено «Н»', res.markedStudents);
+                } else if (res.skippedStudents?.length > 0) {
+                    showDetails('Пропущено (вже є оцінки/позначки)', res.skippedStudents);
                 }
                 renderUnrecognizedMeetLinker(res.unrecognizedMeetNames || []);
             } else {

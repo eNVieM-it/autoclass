@@ -92,11 +92,12 @@ if (!window.__nzSyncLoaded) {
             return [];
         }
 
-        const firstRow = studentRows[0].ref;
+        // Беремо перший рядок, у якому є клітинки вводу оцінок (на випадок якщо 1-й учень вибулий/без інпутів)
+        const sampleRow = studentRows.find(s => s.ref?.querySelector('input.mark-cell'))?.ref || studentRows[0].ref;
         const colIndices = [];
         const todaySet = new Set();
 
-        Array.from(firstRow.children).forEach((td, idx) => {
+        Array.from(sampleRow.children).forEach((td, idx) => {
             if (td.querySelector('input.mark-cell')) {
                 colIndices.push(idx);
                 if (td.classList.contains('ptp-today')) {
@@ -190,26 +191,15 @@ if (!window.__nzSyncLoaded) {
         }
     }
 
-    function isStandardTableBgRgb(r, g, b, a = 1) {
-        if (a <= 0.05) return true; // Прозорий
-        // Білий або дуже світлий нейтральний сірий ("зебра" таблиці, де R ≈ G ≈ B)
-        const maxDiff = Math.max(r, g, b) - Math.min(r, g, b);
-        if (r >= 235 && g >= 235 && b >= 235 && maxDiff <= 12) {
-            return true;
-        }
-        return false;
+    function isYellowRgb(r, g, b, a = 1) {
+        return a > 0 && r >= 220 && g >= 210 && b <= 150;
     }
 
-    function hasNonStandardColorString(styleStr) {
+    function containsYellowColorString(styleStr) {
         if (!styleStr) return false;
         const lower = String(styleStr).trim().toLowerCase();
         if (!lower || lower === 'none' || lower === 'transparent' || lower === 'inherit' || lower === 'initial') {
             return false;
-        }
-
-        // Якщо є градієнт у background-image
-        if (lower.includes('gradient(')) {
-            return true;
         }
 
         // Перевіряємо всі rgb(...) та rgba(...)
@@ -220,7 +210,12 @@ if (!window.__nzSyncLoaded) {
             const g = Number(m[2]);
             const b = Number(m[3]);
             const a = m[4] !== undefined ? Number(m[4]) : 1;
-            if (!isStandardTableBgRgb(r, g, b, a)) return true;
+            if (isYellowRgb(r, g, b, a)) return true;
+        }
+
+        // Ключові слова жовтого відтінку
+        if (/\b(?:yellow|lightyellow|lemonchiffon|cornsilk|gold|khaki|palegoldenrod)\b/.test(lower)) {
+            return true;
         }
 
         // Hex-коди (#rgb, #rgba, #rrggbb, #rrggbbaa)
@@ -241,48 +236,49 @@ if (!window.__nzSyncLoaded) {
             } else {
                 continue;
             }
-            if (!isStandardTableBgRgb(r, g, b, a)) return true;
-        }
-
-        // Іменовані кольори в інлайн-стилі background / background-color (окрім white/transparent)
-        const bgPropMatch = lower.match(/background(?:-color)?\s*:\s*([a-z]+)/);
-        if (bgPropMatch && !['white', 'transparent', 'inherit', 'initial', 'none'].includes(bgPropMatch[1])) {
-            return true;
+            if (isYellowRgb(r, g, b, a)) return true;
         }
 
         return false;
     }
 
     function isHighlightedExternatRow(row, targetTd = null) {
-        if (!row) return false;
+        try {
+            if (!row) return false;
 
-        const targetInput = targetTd?.querySelector('input.mark-cell');
-        if (
-            targetInput &&
-            (targetInput.disabled ||
-                targetInput.readOnly ||
-                targetInput.hasAttribute('disabled') ||
-                targetInput.hasAttribute('readonly'))
-        ) {
-            return true;
-        }
-
-        const elementsToCheck = [row, row.children?.[0], row.children?.[1]].filter(Boolean);
-        for (const el of elementsToCheck) {
-            const inlineStyle = el.getAttribute('style') || '';
-            if (hasNonStandardColorString(inlineStyle)) {
-                return true;
-            }
-            const computed = window.getComputedStyle(el);
+            const targetInput = targetTd?.querySelector?.('input.mark-cell');
             if (
-                hasNonStandardColorString(computed.backgroundColor) ||
-                hasNonStandardColorString(computed.backgroundImage)
+                targetInput &&
+                (targetInput.disabled ||
+                    targetInput.readOnly ||
+                    targetInput.hasAttribute?.('disabled') ||
+                    targetInput.hasAttribute?.('readonly'))
             ) {
                 return true;
             }
-        }
 
-        return false;
+            const elementsToCheck = [row, row.children?.[0], row.children?.[1]].filter(Boolean);
+            for (const el of elementsToCheck) {
+                const inlineStyle = el.getAttribute?.('style') || '';
+                if (containsYellowColorString(inlineStyle)) {
+                    return true;
+                }
+                const computed = typeof window.getComputedStyle === 'function'
+                    ? window.getComputedStyle(el)
+                    : null;
+                if (
+                    computed &&
+                    (containsYellowColorString(computed.backgroundColor) ||
+                        containsYellowColorString(computed.backgroundImage))
+                ) {
+                    return true;
+                }
+            }
+
+            return false;
+        } catch (_) {
+            return false;
+        }
     }
 
     async function applyBatchUpdates(updates) {
@@ -557,6 +553,7 @@ if (!window.__nzSyncLoaded) {
                     const skippedStudents = [];
                     const ignoredExternatStudents = [];
                     let alreadyMarkedCount = 0;
+                    let noInputCount = 0;
 
                     unmatchedTargets.forEach(student => {
                         const td = student.ref.children[colIndex];
@@ -566,7 +563,10 @@ if (!window.__nzSyncLoaded) {
                         }
 
                         const input = td?.querySelector('input.mark-cell');
-                        if (!input) return;
+                        if (!input) {
+                            noInputCount++;
+                            return;
+                        }
 
                         const currentVal = String(input.value || '').trim();
                         if (currentVal.toUpperCase() === absenceSymbol.toUpperCase()) {
@@ -593,8 +593,11 @@ if (!window.__nzSyncLoaded) {
                         success: true,
                         totalStudents: students.length,
                         presentCount: matched.size,
+                        alreadyPresentCount: matched.size,
                         markedCount,
                         alreadyMarkedCount,
+                        noInputCount,
+                        skippedWithGradeCount: skippedStudents.length,
                         externatSkippedCount: ignoredExternatStudents.length,
                         ignoredExternatStudents,
                         columnLabel,
