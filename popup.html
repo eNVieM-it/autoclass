@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Autoclass</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <!-- Верхня смужка: активний сайт + іконка бічної панелі -->
+  <header class="top-bar">
+    <div class="site-pill" id="contextBadge">
+      <span class="site-dot"></span>
+      <span id="contextText">Classroom · Meet · NZ</span>
+    </div>
+
+    <button type="button" class="pin-btn" id="openSidePanelBtn" title="Закріпити панель збоку">
+      <img src="icons/fa/panel.svg" class="shock-ic sm" alt="">
+    </button>
+  </header>
+
+  <!-- 3 вкладки з іконками Iconshock -->
+  <nav class="icon-tabs" role="tablist">
+    <button type="button" class="icon-tab is-active" data-tab="grades" role="tab" aria-selected="true">
+      <img src="icons/fa/graduation.svg" class="shock-ic md" alt="">
+      <span>Оцінки</span>
+    </button>
+
+    <button type="button" class="icon-tab" data-tab="meet" role="tab" aria-selected="false">
+      <div class="tab-icon-wrap">
+        <img src="icons/fa/meet.svg" class="shock-ic md" alt="">
+        <span class="nav-badge" id="meetNavCount" hidden>0</span>
+      </div>
+      <span>Meet · Н</span>
+    </button>
+
+    <button type="button" class="icon-tab" data-tab="csv" role="tab" aria-selected="false">
+      <img src="icons/fa/excel.svg" class="shock-ic md" alt="">
+      <span>Excel</span>
+    </button>
+  </nav>
+
+  <main class="main-area">
+    <div id="statusBanner" class="toast-banner" hidden></div>
+    <div id="detailsBox" class="details-card" hidden></div>
+
+    <!-- ==================== 1. ОЦІНКИ ==================== -->
+    <section class="tab-pane is-active" id="tab-grades" role="tabpanel">
+
+      <!-- Збір оцінок + Просте поле переведення + Попередній перегляд -->
+      <div class="platform-card">
+        <div class="pair-grid">
+          <button type="button" class="graphic-btn gbtn-cr-out" id="writeBufferToClassroomBtn" title="Виставити оцінки в Google Classroom">
+            <img src="icons/fa/edit.svg" class="shock-ic sm-md" alt="">
+            <span>Виставити в Classroom</span>
+          </button>
+
+          <button type="button" class="graphic-btn gbtn-paste-form" id="togglePasteFormBtn" title="Вставити скопійований список учнів та оцінок">
+            <img src="icons/fa/clipboard.svg" class="shock-ic sm-md" alt="">
+            <span>Вставити список</span>
+          </button>
+        </div>
+
+        <!-- Форма вставки тексту / таблиці оцінок -->
+        <div class="paste-form-box" id="pasteFormBox" hidden>
+          <textarea id="pasteListTextarea" class="paste-textarea" rows="5" placeholder="Вставте список (Ctrl+V):&#10;Іваненко Олександр  27/34&#10;Коваленко Марія  11"></textarea>
+          <div class="paste-form-actions">
+            <button type="button" class="hero-btn btn-blue" id="parsePastedListBtn">
+              <img src="icons/fa/paste_nz.svg" class="shock-ic sm" alt="">
+              <span>Розпізнати</span>
+            </button>
+            <button type="button" class="hud-icon-btn" id="closePasteFormBtn" title="Закрити">✕</button>
+          </div>
+        </div>
+
+        <!-- Лаконічний рядок переведення: [ Авто ] ➔ [ Поле системи ] + [ Перевести ] -->
+        <div class="convert-row-box">
+          <input type="number" id="sourceMaxInput" class="scale-field" min="0" max="1000" step="any" placeholder="Авто" title="З якої кількості балів (порожньо = Авто)">
+          <span class="arrow-char">➔</span>
+          <input type="number" id="targetMaxInput" class="scale-field target" min="1" max="500" step="1" value="12" title="Впишіть у яку систему перевести (наприклад 12)">
+
+          <button type="button" class="hero-btn btn-convert" id="convertPreviewBtn" title="Перевести на користь учня і переглянути">
+            <img src="icons/fa/refresh.svg" class="shock-ic sm" alt="">
+            <span>Перевести</span>
+          </button>
+        </div>
+
+        <!-- Попередній перегляд -->
+        <div class="memory-strip">
+          <button type="button" class="memory-pill" id="toggleBufferPreviewBtn" title="Відкрити або сховати попередній перегляд">
+            <img src="icons/fa/eye.svg" class="shock-ic xs" alt="">
+            <span id="bufferCountText">0 оцінок</span>
+          </button>
+
+          <button type="button" class="tool-icon-btn danger" id="clearBufferBtn" title="Очистити список" hidden>
+            <img src="icons/fa/trash.svg" class="shock-ic xs" alt="">
+          </button>
+        </div>
+
+        <div id="bufferPreviewBox" class="preview-drawer" hidden></div>
+      </div>
+
+      <!-- 1. ВИСТАВИТИ В GOOGLE CLASSROOM -->
+      <div class="platform-card card-cr" id="classroomStepCard">
+        <div class="platform-head">
+          <div class="platform-badge badge-cr">
+            <img src="icons/fa/classroom.svg" class="shock-ic sm-md" alt="">
+            <span>Classroom</span>
+          </div>
+          <span class="status-chip" id="classroomPageHint">—</span>
+        </div>
+
+        <button type="button" class="hero-btn btn-cr full-h" id="extractClassroomBtn">
+          <img src="icons/fa/copy.svg" class="shock-ic sm-md" alt="">
+          <span>Взяти з Classroom</span>
+        </button>
+      </div>
+
+      <!-- 2. ВИСТАВИТИ В ЖУРНАЛ НОВІ ЗНАННЯ (З ВИБОРОМ КОЛОНКИ ДАТИ) -->
+      <div class="platform-card card-nz" id="nzStepCard">
+        <div class="platform-head">
+          <div class="platform-badge badge-nz">
+            <img src="icons/fa/journal.svg" class="shock-ic sm-md" alt="">
+            <span>Журнал NZ.ua</span>
+          </div>
+          <span class="status-chip" id="nzPageHint">—</span>
+        </div>
+
+        <div class="col-picker-row">
+          <img src="icons/fa/calendar.svg" class="shock-ic sm" alt="">
+          <select id="nzColumnSelect" class="col-select" title="Оберіть дату / колонку журналу NZ.ua">
+            <option value="">Авто (клікнута / сьогодні)</option>
+          </select>
+          <button type="button" class="hud-icon-btn" id="refreshNzColsBtn" title="Оновити дати з журналу">
+            <img src="icons/fa/refresh.svg" class="shock-ic xs" alt="">
+          </button>
+        </div>
+
+        <button type="button" class="hero-btn btn-nz full-h" id="pasteNzBtn">
+          <img src="icons/fa/paste_nz.svg" class="shock-ic sm-md" alt="">
+          <span>Виставити в NZ</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- ==================== 2. MEET · Н ==================== -->
+    <section class="tab-pane" id="tab-meet" role="tabpanel" hidden>
+      <div class="meet-hud">
+        <div class="meet-stat">
+          <span class="pulse-dot" id="meetLiveDot"></span>
+          <strong class="big-counter" id="meetHeroNumber">0</strong>
+          <span class="counter-unit" id="meetSessionMeta">Meet</span>
+        </div>
+
+        <div class="hud-tools">
+          <button type="button" class="hud-icon-btn primary" id="scanMeetBtn" title="Оновити список із Meet">
+            <img src="icons/fa/refresh.svg" class="shock-ic sm" alt="">
+          </button>
+
+          <button type="button" class="hud-icon-btn" id="resetMeetBtn" title="Новий урок">
+            <img src="icons/fa/trash.svg" class="shock-ic xs" alt="">
+          </button>
+        </div>
+      </div>
+
+      <div class="search-bar" id="meetSearchRow" hidden>
+        <input type="text" id="meetSearchInput" class="clean-input" placeholder="Пошук...">
+      </div>
+
+      <!-- Вибір уроку з хмарної історії (на випадок відключення світла) -->
+      <div class="col-picker-row standalone" id="meetHistoryRow" hidden>
+        <img src="icons/fa/clock.svg" class="shock-ic sm" alt="">
+        <select id="meetHistorySelect" class="col-select" title="Історія уроків Meet (зберігається в хмарі)">
+          <option value="current">Поточний / останній урок</option>
+        </select>
+        <button type="button" class="hud-icon-btn" id="clearMeetHistoryBtn" title="Очистити історію уроків">
+          <img src="icons/fa/trash.svg" class="shock-ic xs" alt="">
+        </button>
+      </div>
+
+      <div class="students-card" id="meetParticipantsList">
+        <div class="visual-empty">
+          <img src="icons/fa/meet.svg" class="shock-ic lg" alt="">
+          <span>Очікування уроку Meet</span>
+        </div>
+      </div>
+
+      <div class="linker-card" id="aliasLinkerBlock" hidden>
+        <div id="unrecognizedMeetList" class="alias-linker-list"></div>
+      </div>
+
+      <div class="col-picker-row standalone">
+        <img src="icons/fa/calendar.svg" class="shock-ic sm" alt="">
+        <select id="nzMeetColumnSelect" class="col-select" title="Оберіть дату уроку в журналі NZ.ua">
+          <option value="">Авто (клікнута / сьогодні)</option>
+        </select>
+        <button type="button" class="hud-icon-btn" id="refreshNzMeetColsBtn" title="Оновити дати">
+          <img src="icons/fa/refresh.svg" class="shock-ic xs" alt="">
+        </button>
+      </div>
+
+      <button type="button" class="n-mega-btn" id="markAbsencesNzBtn">
+        <span class="n-symbol">Н</span>
+        <span class="n-label">Відмітити відсутніх у NZ</span>
+      </button>
+    </section>
+
+    <!-- ==================== 3. EXCEL ==================== -->
+    <section class="tab-pane" id="tab-csv" role="tabpanel" hidden>
+      <button type="button" class="diagram-card dcard-excel" id="exportNzCsvBtn">
+        <div class="diagram-flow">
+          <img src="icons/fa/journal.svg" class="shock-ic md" alt="">
+          <span class="arrow-char">➔</span>
+          <img src="icons/fa/download.svg" class="shock-ic md" alt="">
+        </div>
+        <span class="diagram-title">Скачати журнал</span>
+      </button>
+
+      <button type="button" class="diagram-card dcard-import" id="importCsvBtn">
+        <div class="diagram-flow">
+          <img src="icons/fa/excel.svg" class="shock-ic md" alt="">
+          <span class="arrow-char">➔</span>
+          <img src="icons/fa/upload.svg" class="shock-ic md" alt="">
+        </div>
+        <span class="diagram-title">Завантажити з файлу</span>
+      </button>
+
+      <button type="button" class="diagram-card dcard-meet" id="exportMeetCsvBtn">
+        <div class="diagram-flow">
+          <img src="icons/fa/meet.svg" class="shock-ic md" alt="">
+          <span class="arrow-char">➔</span>
+          <img src="icons/fa/excel.svg" class="shock-ic md" alt="">
+        </div>
+        <span class="diagram-title">Скачати присутність</span>
+      </button>
+
+      <button type="button" class="diagram-card dcard-excel" id="bindDocumentsLogBtn" title="Для просунутих: обрати файл у папці Документи для автоматичного запису всіх уроків">
+        <div class="diagram-flow">
+          <img src="icons/fa/journal.svg" class="shock-ic md" alt="">
+          <span class="arrow-char">➔</span>
+          <img src="icons/fa/edit.svg" class="shock-ic md" alt="">
+        </div>
+        <span class="diagram-title" id="docsLogBtnTitle">Лог-файл у Документах</span>
+      </button>
+
+      <input type="file" id="csvFileInput" accept=".csv,.txt" hidden>
+    </section>
+  </main>
+
+  <script src="shared.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

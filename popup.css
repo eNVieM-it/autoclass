@@ -1,0 +1,1124 @@
+@font-face {
+  font-family: 'Zakon';
+  src: url('fonts/Zakon-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Zakon';
+  src: url('fonts/Zakon-Italic.ttf') format('truetype');
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Zakon';
+  src: url('fonts/Zakon-Bold.ttf') format('truetype');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Zakon';
+  src: url('fonts/Zakon-BoldItalic.ttf') format('truetype');
+  font-weight: 700;
+  font-style: italic;
+  font-display: swap;
+}
+
+:root {
+  --font-main: 'Zakon', system-ui, -apple-system, "Segoe UI", sans-serif;
+  --bg-app: #eaeff5;
+  --bg-card: #ffffff;
+  --text-main: #16202e;
+  --text-sub: #546173;
+  --border: #cfd9e6;
+
+  --cr-green: #1e8e3e;
+  --cr-green-dark: #156c2d;
+  --cr-soft: #e6f5eb;
+
+  --nz-orange: #f47f20;
+  --nz-orange-dark: #d86910;
+  --nz-soft: #fff1e3;
+
+  --meet-blue: #1a73e8;
+  --meet-blue-dark: #1558b0;
+  --meet-soft: #e6effe;
+
+  --n-red: #d93025;
+  --n-red-dark: #b32218;
+  --n-soft: #fce8e6;
+
+  --xls-green: #107c41;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html, body, button, input, select, textarea {
+  font-family: var(--font-main);
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg-app);
+  color: var(--text-main);
+  font-size: 15px;
+  line-height: 1.3;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+body {
+  width: 432px;
+  max-height: 598px;
+  display: flex;
+  flex-direction: column;
+  overflow-x: hidden;
+}
+
+button, input, select {
+  max-width: 100%;
+  min-width: 0;
+}
+
+body.is-sidepanel {
+  width: 100%;
+  min-height: 100vh;
+  max-height: none;
+}
+
+body.is-sidepanel #openSidePanelBtn {
+  display: none;
+}
+
+/* Збільшені наочні розміри іконок Iconshock */
+.shock-ic {
+  display: block;
+  object-fit: contain;
+  flex-shrink: 0;
+  pointer-events: none;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.08));
+}
+
+.shock-ic.xs {
+  width: 22px;
+  height: 22px;
+}
+
+.shock-ic.sm {
+  width: 28px;
+  height: 28px;
+}
+
+.shock-ic.sm-md {
+  width: 34px;
+  height: 34px;
+}
+
+.shock-ic.md {
+  width: 38px;
+  height: 38px;
+}
+
+.shock-ic.lg {
+  width: 64px;
+  height: 64px;
+}
+
+/* Верхня смужка */
+.top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  background: var(--bg-card);
+  border-bottom: 1px solid var(--border);
+}
+
+.site-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 13px;
+  border-radius: 0;
+  background: #f0f3f8;
+  color: var(--text-sub);
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+.site-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #98a2b3;
+}
+
+.site-pill.is-classroom {
+  background: var(--cr-soft);
+  color: var(--cr-green-dark);
+}
+.site-pill.is-classroom .site-dot {
+  background: var(--cr-green);
+}
+
+.site-pill.is-meet {
+  background: var(--meet-soft);
+  color: var(--meet-blue);
+}
+.site-pill.is-meet .site-dot {
+  background: var(--meet-blue);
+}
+
+.site-pill.is-nz {
+  background: var(--nz-soft);
+  color: var(--nz-orange-dark);
+}
+.site-pill.is-nz .site-dot {
+  background: var(--nz-orange);
+}
+
+.pin-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  border: 1.5px solid var(--border);
+  background: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.pin-btn:hover {
+  background: var(--meet-soft);
+  border-color: var(--meet-blue);
+}
+
+/* Великі іконкові вкладки */
+.icon-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  background: var(--bg-card);
+  border-bottom: 2px solid var(--border);
+  padding: 6px 10px 0;
+  gap: 8px;
+}
+
+.icon-tab {
+  border: none;
+  border-bottom: 4px solid transparent;
+  background: transparent;
+  padding: 8px 6px 9px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  color: var(--text-sub);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  border-radius: 0;
+  transition: background-color 0.15s, transform 0.08s;
+}
+
+.icon-tab:hover {
+  background: #f3f6fb;
+  color: var(--text-main);
+}
+
+.icon-tab.is-active {
+  background: #f4f8ff;
+  color: var(--meet-blue-dark);
+  border-bottom-color: var(--meet-blue);
+}
+
+.tab-icon-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.nav-badge {
+  position: absolute;
+  top: -5px;
+  right: -13px;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 0;
+  background: var(--meet-blue);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.18);
+}
+
+.nav-badge[hidden] {
+  display: none !important;
+}
+
+/* Основна зона */
+.main-area {
+  padding: 11px 12px 14px;
+  overflow-y: auto;
+  flex: 1;
+}
+
+.tab-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.tab-pane[hidden] {
+  display: none !important;
+}
+
+/* Повідомлення */
+.toast-banner {
+  padding: 11px 13px;
+  border-radius: 0;
+  font-size: 14px;
+  font-weight: 700;
+  margin-bottom: 10px;
+  border-left: 5px solid;
+  background: #ffffff;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.08);
+}
+
+.toast-banner.success {
+  background: var(--cr-soft);
+  color: var(--cr-green-dark);
+  border-left-color: var(--cr-green);
+}
+
+.toast-banner.error {
+  background: var(--n-soft);
+  color: var(--n-red-dark);
+  border-left-color: var(--n-red);
+}
+
+.toast-banner.warning {
+  background: var(--nz-soft);
+  color: var(--nz-orange-dark);
+  border-left-color: var(--nz-orange);
+}
+
+.details-card {
+  padding: 10px 12px;
+  border-radius: 0;
+  background: #fff9eb;
+  border: 1.5px solid #f7d99c;
+  font-size: 13px;
+  color: #694105;
+  margin-bottom: 10px;
+  max-height: 105px;
+  overflow-y: auto;
+}
+
+.details-card strong {
+  display: block;
+  margin-bottom: 3px;
+}
+
+/* Картки блоків */
+.platform-card {
+  background: var(--bg-card);
+  border: 2px solid var(--border);
+  border-radius: 0;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-shadow: 0 2px 6px rgba(16, 24, 40, 0.04);
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.platform-card.is-here-cr {
+  border-color: var(--cr-green);
+  box-shadow: 0 0 0 4px rgba(30, 142, 62, 0.14);
+}
+
+.platform-card.is-here-nz {
+  border-color: var(--nz-orange);
+  box-shadow: 0 0 0 4px rgba(244, 127, 32, 0.16);
+}
+
+.platform-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.platform-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.badge-cr {
+  color: var(--cr-green-dark);
+}
+
+.badge-nz {
+  color: var(--nz-orange-dark);
+}
+
+.status-chip {
+  padding: 4px 10px;
+  border-radius: 0;
+  background: #f0f3f8;
+  color: var(--text-sub);
+  font-size: 12.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ВЕЛИКІ КНОПКИ ЗБОРУ / ВСТАВКИ СПИСКУ */
+.pair-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.graphic-btn {
+  min-height: 70px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 11px 10px;
+  border-radius: 10px;
+  border: 2px solid transparent;
+  font-size: 13.5px;
+  line-height: 1.2;
+  font-weight: 700;
+  text-align: center;
+  cursor: pointer;
+  transition: transform 0.08s ease, background-color 0.15s;
+}
+
+.graphic-btn .shock-ic {
+  width: 38px;
+  height: 38px;
+}
+
+.graphic-btn:active {
+  transform: scale(0.97);
+}
+
+.gbtn-cr-out {
+  background: var(--cr-soft);
+  color: var(--cr-green-dark);
+  border-color: #b4dfc0;
+}
+.gbtn-cr-out:hover {
+  background: #d6efe0;
+}
+
+.gbtn-paste-form {
+  background: var(--meet-soft);
+  color: var(--meet-blue-dark);
+  border-color: #b6d1fa;
+}
+.gbtn-paste-form:hover,
+.gbtn-paste-form.is-open {
+  background: #d2e3fc;
+  border-color: var(--meet-blue);
+}
+
+/* Форма для вставки списку оцінок */
+.paste-form-box {
+  background: #f8fafd;
+  border: 2px solid #b6d1fa;
+  border-radius: 0;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.paste-form-box[hidden] {
+  display: none !important;
+}
+
+.paste-textarea {
+  width: 100%;
+  resize: vertical;
+  min-height: 92px;
+  padding: 9px 11px;
+  border-radius: 0;
+  border: 1.5px solid #c5d2e2;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--text-main);
+  user-select: text;
+}
+
+.paste-textarea:focus {
+  outline: 2px solid rgba(26, 115, 232, 0.22);
+  border-color: var(--meet-blue);
+}
+
+.paste-form-actions {
+  display: flex;
+  gap: 8px;
+}
+
+/* Великий наочний рядок переведення: [ Авто ] ➔ [ 12 ] [ Перевести ] */
+.convert-row-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: #f3f6fb;
+  border: 1.5px solid var(--border);
+  border-radius: 0;
+  padding: 9px 10px;
+}
+
+.scale-field {
+  width: 58px;
+  height: 44px;
+  flex-shrink: 0;
+  border-radius: 0;
+  border: 2px solid #bec9d8;
+  background: #ffffff;
+  text-align: center;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text-main);
+  font-variant-numeric: tabular-nums;
+}
+
+.scale-field.target {
+  width: 60px;
+  flex-shrink: 0;
+  border-color: var(--meet-blue);
+  background: #ffffff;
+  color: var(--meet-blue-dark);
+  font-size: 19px;
+}
+
+.scale-field:focus {
+  outline: 3px solid rgba(26, 115, 232, 0.22);
+  border-color: var(--meet-blue);
+}
+
+.arrow-char {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--meet-blue);
+  flex-shrink: 0;
+}
+
+/* ВЕЛИКІ ГОЛОВНІ КНОПКИ ДІЙ */
+.hero-btn {
+  flex: 1;
+  min-width: 0;
+  padding: 0 10px;
+  height: 44px;
+  border: none;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font-size: 14.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  color: #ffffff;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.12);
+  transition: transform 0.08s ease, background-color 0.15s;
+}
+
+.hero-btn:active {
+  transform: scale(0.98);
+}
+
+.hero-btn.full-h {
+  height: 54px;
+  font-size: 16px;
+  padding: 0 14px;
+  border-radius: 12px;
+  width: 100%;
+  gap: 12px;
+}
+
+.hero-btn.full-h .shock-ic {
+  width: 28px;
+  height: 28px;
+  background: transparent;
+  padding: 0;
+}
+
+.btn-convert .shock-ic,
+.btn-blue .shock-ic {
+  width: 22px;
+  height: 22px;
+  background: transparent;
+  padding: 0;
+}
+
+.btn-convert,
+.btn-blue {
+  background: #edf4ff;
+  color: #12407a;
+  border: 2px solid #9ec2f7;
+  border-left: 6px solid var(--meet-blue);
+  box-shadow: none;
+}
+.btn-convert:hover,
+.btn-blue:hover {
+  background: #dceaff;
+}
+
+.btn-cr {
+  background: #eef9f1;
+  color: #114b22;
+  border: 2px solid #9cd6ad;
+  border-left: 6px solid var(--cr-green);
+  box-shadow: none;
+}
+.btn-cr:hover {
+  background: #ddf3e4;
+}
+
+.btn-nz {
+  background: #fff6ed;
+  color: #8a3f04;
+  border: 2px solid #f7c392;
+  border-left: 6px solid var(--nz-orange);
+  box-shadow: none;
+}
+.btn-nz:hover {
+  background: #ffebd6;
+}
+
+/* Кнопка попереднього перегляду */
+.memory-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.memory-pill {
+  flex: 1;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding: 7px 14px;
+  border-radius: 10px;
+  border: 1.5px solid var(--border);
+  background: #f0f3f8;
+  color: var(--text-sub);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+}
+
+.memory-pill.has-data {
+  background: var(--cr-soft);
+  color: var(--cr-green-dark);
+  border-color: #a9dbb8;
+}
+
+.tool-icon-btn {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  border: 1.5px solid var(--border);
+  background: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.tool-icon-btn.danger:hover {
+  border-color: #f4b7b2;
+  background: var(--n-soft);
+}
+
+.tool-icon-btn[hidden] {
+  display: none !important;
+}
+
+.preview-drawer {
+  background: #fafbfd;
+  border: 1.5px solid var(--border);
+  border-radius: 0;
+  padding: 8px 10px;
+  max-height: 165px;
+  overflow-y: auto;
+  font-size: 14px;
+}
+
+body.is-sidepanel .preview-drawer {
+  max-height: 32vh;
+}
+
+.preview-drawer[hidden] {
+  display: none !important;
+}
+
+.preview-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 2px;
+  border-bottom: 1px solid #e9eef4;
+}
+.preview-row:last-child {
+  border-bottom: none;
+}
+
+.preview-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 700;
+}
+
+.preview-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.preview-from {
+  font-size: 12.5px;
+  color: var(--text-sub);
+}
+
+.preview-grade-input {
+  width: 52px;
+  height: 32px;
+  border-radius: 0;
+  border: 1.5px solid #b0d6bc;
+  background: #ffffff;
+  text-align: center;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--cr-green-dark);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Вибір колонки (дати) в NZ.ua */
+.col-picker-row {
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  background: #fff8f1;
+  border: 1.5px solid #f7cfa8;
+  border-radius: 0;
+  padding: 5px 8px 5px 11px;
+}
+
+.col-picker-row.standalone {
+  background: var(--bg-card);
+  border-color: var(--border);
+}
+
+.col-select {
+  flex: 1;
+  height: 36px;
+  border: none;
+  background: transparent;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--text-main);
+  cursor: pointer;
+  min-width: 0;
+}
+
+.col-select:focus {
+  outline: none;
+}
+
+/* ==================== MEET · Н ==================== */
+.meet-hud {
+  background: var(--bg-card);
+  flex-wrap: wrap;
+  border: 2px solid #c2d8fb;
+  border-radius: 0;
+  padding: 10px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.meet-stat {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pulse-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #cbd5e1;
+  flex-shrink: 0;
+}
+
+.pulse-dot.is-live {
+  background: #22c55e;
+  box-shadow: 0 0 0 4px rgba(34, 197, 94, 0.22);
+}
+
+.big-counter {
+  font-size: 28px;
+  font-weight: 700;
+  color: var(--meet-blue);
+  font-variant-numeric: tabular-nums;
+}
+
+.counter-unit {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text-sub);
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.min-chip {
+  height: 40px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border-radius: 0;
+  background: #f0f3f8;
+  color: var(--text-sub);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.min-chip input {
+  width: 34px;
+  border: none;
+  background: transparent;
+  text-align: center;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.hud-icon-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  border: 1.5px solid var(--border);
+  background: #ffffff;
+  color: var(--text-sub);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font-size: 16px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.hud-icon-btn:hover {
+  background: #f2f4f7;
+  color: var(--text-main);
+}
+
+.hud-icon-btn.primary {
+  background: var(--meet-soft);
+  border-color: #b5d0fa;
+  color: var(--meet-blue);
+}
+
+.quick-add-bar,
+.search-bar {
+  display: flex;
+  gap: 8px;
+}
+
+.quick-add-bar[hidden],
+.search-bar[hidden] {
+  display: none !important;
+}
+
+.clean-input,
+.clean-select {
+  width: 100%;
+  height: 40px;
+  padding: 6px 12px;
+  border-radius: 0;
+  border: 1.5px solid var(--border);
+  background: #ffffff;
+  font-size: 14.5px;
+}
+
+.students-card {
+  background: var(--bg-card);
+  border: 1.5px solid var(--border);
+  border-radius: 0;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+body.is-sidepanel .students-card {
+  max-height: 50vh;
+}
+
+.visual-empty {
+  padding: 28px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  color: #7d8b9e;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.participant-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 12px;
+  border-bottom: 1px solid #edf1f6;
+}
+.participant-row:last-child {
+  border-bottom: none;
+}
+
+.participant-row.is-unchecked {
+  opacity: 0.52;
+  background: #fafbfc;
+}
+
+.participant-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+  cursor: pointer;
+}
+
+.participant-left input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--cr-green);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.online-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #cbd5e1;
+  flex-shrink: 0;
+}
+.online-dot.is-online {
+  background: #22c55e;
+}
+
+.participant-name {
+  font-size: 14.5px;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.participant-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.minutes-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 0;
+  background: var(--meet-soft);
+  color: var(--meet-blue);
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.minutes-badge.is-short {
+  background: var(--nz-soft);
+  color: var(--nz-orange-dark);
+}
+
+.self-btn {
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: #98a2b3;
+  font-size: 18px;
+  cursor: pointer;
+}
+.self-btn:hover {
+  background: var(--n-soft);
+  color: var(--n-red);
+}
+
+/* ВЕЛИКА ЧЕРВОНА КНОПКА «Н» */
+.n-mega-btn {
+  width: 100%;
+  min-width: 0;
+  padding: 0 14px;
+  height: 54px;
+  border: 2px solid #f2a7a1;
+  border-left: 6px solid var(--n-red);
+  border-radius: 12px;
+  background: #fff2f1;
+  color: #8c1911;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  cursor: pointer;
+  transition: transform 0.08s ease, background-color 0.15s;
+}
+.n-mega-btn:hover {
+  background: #ffe2df;
+}
+.n-mega-btn:active {
+  transform: scale(0.98);
+}
+
+.n-symbol {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: var(--n-red);
+  color: #ffffff;
+  font-size: 20px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.n-label {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.linker-card {
+  background: #fff9eb;
+  border: 2px solid #f7d99c;
+  border-radius: 0;
+  padding: 10px;
+}
+
+.alias-linker-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.alias-row {
+  display: grid;
+  grid-template-columns: 1fr 1.25fr auto;
+  gap: 7px;
+  align-items: center;
+  font-size: 13.5px;
+}
+
+.alias-nick {
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ==================== EXCEL (ВЕЛИКІ ПЛИТКИ) ==================== */
+.diagram-card {
+  width: 100%;
+  min-width: 0;
+  min-height: 72px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 2px solid var(--border);
+  background: var(--bg-card);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  cursor: pointer;
+  box-shadow: 0 2px 5px rgba(16, 24, 40, 0.04);
+  transition: border-color 0.15s, transform 0.08s, background-color 0.15s;
+}
+
+.diagram-card .shock-ic {
+  width: 44px;
+  height: 44px;
+}
+
+.diagram-card:active {
+  transform: scale(0.98);
+}
+
+.dcard-excel:hover {
+  border-color: var(--xls-green);
+  background: #f5fbf7;
+}
+.dcard-import:hover {
+  border-color: var(--cr-green);
+  background: #f5fbf7;
+}
+.dcard-meet:hover {
+  border-color: var(--meet-blue);
+  background: #f4f8ff;
+}
+
+.diagram-flow {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.diagram-title {
+  font-size: 16.5px;
+  font-weight: 700;
+  color: var(--text-main);
+}
