@@ -17,25 +17,167 @@ if (!window.__classroomSyncLoaded) {
         return rect.width > 0 && rect.height > 0;
     }
 
+    function findGradeInputInRow(container) {
+        if (!container || !container.querySelector) return null;
+        return container.querySelector(
+            'input.mark-cell, input[aria-label*="Оцінка"], input[aria-label*="Grade"], input[aria-label*="бал"], input[type="text"], input:not([type="checkbox"]):not([type="hidden"]):not([type="radio"])'
+        );
+    }
+
+    function hasGradeCue(el) {
+        if (!el) return false;
+        if (el.querySelector?.('.csHi5d')) return true;
+        if (findGradeInputInRow(el)) return true;
+        const txt = (el.innerText || el.textContent || '').replace(/\s+/g, ' ');
+        return /(?:_{2,}\s*\/\s*\d+|\/\s*\d+(?:[.,]\d+)?|чернетка|draft)/i.test(txt);
+    }
+
+    function countDistinctStudentsInNode(el) {
+        if (!el || !el.querySelectorAll) return 0;
+        const subIds = new Set();
+        el.querySelectorAll('[data-submission-id]').forEach(n => {
+            const v = n.getAttribute('data-submission-id');
+            if (v) subIds.add(v);
+        });
+        if (subIds.size > 1) return subIds.size;
+
+        const studentLinks = new Set();
+        el.querySelectorAll('a[href*="/student/"]').forEach(a => {
+            const k = a.getAttribute('data-focus-id') || a.getAttribute('href') || a;
+            studentLinks.add(k);
+        });
+        if (studentLinks.size > 1) return studentLinks.size;
+
+        const studentIds = new Set();
+        el.querySelectorAll('[data-student-id]').forEach(n => {
+            const v = n.getAttribute('data-student-id');
+            if (v) studentIds.add(v);
+        });
+        return Math.max(subIds.size, studentLinks.size, studentIds.size);
+    }
+
+    function findCommonRowContainer(anchorEl) {
+        if (!anchorEl) return null;
+        const semanticRow = anchorEl.closest?.('tr, [role="row"], [role="listitem"]');
+
+        let cur = anchorEl;
+        let bestWithName = semanticRow && countDistinctStudentsInNode(semanticRow) <= 1 ? semanticRow : anchorEl;
+
+        for (let depth = 0; depth < 6 && cur && cur !== document.body; depth++) {
+            if (countDistinctStudentsInNode(cur) > 1) {
+                break;
+            }
+            const hasName = Boolean(cur.querySelector?.('.YVvGBb') || cur.matches?.('.YVvGBb'));
+            if (hasName) {
+                bestWithName = cur;
+                if (hasGradeCue(cur)) {
+                    return cur;
+                }
+            }
+            cur = cur.parentElement;
+        }
+
+        return bestWithName || semanticRow || anchorEl;
+    }
+
+    function findGradeElementInContainer(container) {
+        if (!container || !container.querySelector) return null;
+        const direct = container.querySelector('.csHi5d') || findGradeInputInRow(container);
+        if (direct) return direct;
+
+        const candidates = Array.from(container.querySelectorAll('td, [role="gridcell"], div, span, button'));
+        let best = null;
+        for (const el of candidates) {
+            if (el.classList?.contains('eduhub-cr-badge')) continue;
+            if (el.querySelector?.('.YVvGBb')) continue;
+            const txt = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
+            if (!txt || txt.length > 40) continue;
+            if (/(?:_{2,}\s*\/\s*\d+|\d+(?:[.,]\d+)?\s*\/\s*\d+(?:[.,]\d+)?|\/\s*\d+(?:[.,]\d+)?|чернетка|draft)/i.test(txt)) {
+                best = el;
+                if (el.children.length === 0) return el;
+            }
+        }
+        return best;
+    }
+
+    function getNeighborContainers(row) {
+        if (!row) return [];
+        const neighbors = [];
+        const addIfSingleStudent = (el) => {
+            if (el && el !== row && el !== document.body && countDistinctStudentsInNode(el) <= 1) {
+                neighbors.push(el);
+            }
+        };
+        addIfSingleStudent(row.nextElementSibling);
+        addIfSingleStudent(row.previousElementSibling);
+        addIfSingleStudent(row.parentElement);
+        return neighbors;
+    }
+
     function findStudentRowNodes() {
         const direct = Array.from(document.querySelectorAll('tr[data-student-id]')).filter(isElementVisible);
         if (direct.length > 0) return direct;
 
         const byAttr = [];
-        const seen = new Set();
+        const seenAttr = new Set();
         document.querySelectorAll('[data-student-id]').forEach(el => {
             if (!isElementVisible(el)) return;
             const row = el.closest('tr, [role="row"]') || el;
-            if (row && isElementVisible(row) && !seen.has(row)) {
-                seen.add(row);
+            if (row && isElementVisible(row) && !seenAttr.has(row)) {
+                seenAttr.add(row);
                 byAttr.push(row);
             }
         });
         if (byAttr.length > 0) return byAttr;
 
+        // Нова розмітка Google Classroom: [data-submission-id] та a[href*="/student/"][data-focus-id]
+        const modernAnchors = Array.from(
+            document.querySelectorAll('[data-submission-id], a[href*="/student/"][data-focus-id]')
+        ).filter(isElementVisible);
+
+        if (modernAnchors.length > 0) {
+            const rows = [];
+            const seenNodes = new Set();
+            const seenSubIds = new Set();
+            const seenFocusIds = new Set();
+            const seenNames = new Set();
+
+            for (const anchor of modernAnchors) {
+                const row = findCommonRowContainer(anchor);
+                if (!row || !isElementVisible(row) || seenNodes.has(row)) continue;
+
+                const subId = row.getAttribute('data-submission-id') ||
+                    anchor.getAttribute('data-submission-id') ||
+                    row.querySelector('[data-submission-id]')?.getAttribute('data-submission-id') ||
+                    null;
+                const focusId = row.getAttribute('data-focus-id') ||
+                    anchor.getAttribute('data-focus-id') ||
+                    row.querySelector('[data-focus-id]')?.getAttribute('data-focus-id') ||
+                    null;
+
+                const nameEl = row.querySelector('.YVvGBb') || anchor.querySelector('.YVvGBb');
+                const rawName = nameEl ? (nameEl.innerText || nameEl.textContent || '').replace(/\s+/g, ' ').trim() : '';
+                const normName = rawName
+                    ? (window.EduHubShared ? window.EduHubShared.normalize(rawName) : rawName.toLowerCase())
+                    : '';
+
+                if (subId && seenSubIds.has(subId)) continue;
+                if (focusId && seenFocusIds.has(focusId)) continue;
+                if (normName && seenNames.has(normName)) continue;
+
+                seenNodes.add(row);
+                if (subId) seenSubIds.add(subId);
+                if (focusId) seenFocusIds.add(focusId);
+                if (normName) seenNames.add(normName);
+                rows.push(row);
+            }
+
+            if (rows.length > 0) return rows;
+        }
+
         return Array.from(document.querySelectorAll('tbody tr, [role="row"]')).filter(row => {
             if (!isElementVisible(row)) return false;
-            const hasName = Boolean(row.querySelector('.YVvGBb, a[href*="/u/"], td:first-child span'));
+            const hasName = Boolean(row.querySelector('.YVvGBb, a[href*="/u/"], a[href*="/student/"], td:first-child span'));
             const hasGradeArea = Boolean(
                 row.querySelector('.csHi5d, input[type="text"], input[aria-label*="Оцінка"], input[aria-label*="Grade"], input[aria-label*="бал"]')
             );
@@ -43,20 +185,48 @@ if (!window.__classroomSyncLoaded) {
         });
     }
 
-    function findGradeInputInRow(row) {
-        return row.querySelector(
-            'input[aria-label*="Оцінка"], input[aria-label*="Grade"], input[aria-label*="бал"], input[type="text"], input:not([type="checkbox"]):not([type="hidden"]):not([type="radio"])'
-        );
+    function relocateRowInDom(r) {
+        if (!r) return null;
+        let foundEl = null;
+        if (r.studentId) {
+            foundEl = document.querySelector(`[data-student-id="${CSS.escape(r.studentId)}"]`);
+        }
+        if (!foundEl && r.submissionId) {
+            foundEl = document.querySelector(`[data-submission-id="${CSS.escape(r.submissionId)}"]`);
+        }
+        if (!foundEl && r.focusId) {
+            foundEl = document.querySelector(`[data-focus-id="${CSS.escape(r.focusId)}"]`);
+        }
+        if (!foundEl) return null;
+        return r.studentId
+            ? (foundEl.closest('tr, [role="row"]') || foundEl)
+            : findCommonRowContainer(foundEl);
+    }
+
+    async function clickAndWaitForInput(clickTarget, searchRoots) {
+        if (!clickTarget) return null;
+        clickTarget.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+        clickTarget.click();
+        for (let attempt = 0; attempt < 8; attempt++) {
+            await sleep(50);
+            for (const root of searchRoots) {
+                const appeared = findGradeInputInRow(root);
+                if (appeared && document.body.contains(appeared)) {
+                    return appeared;
+                }
+            }
+        }
+        return null;
     }
 
     async function ensureGradeInputInRow(r) {
-        if ((!r.row || !document.body.contains(r.row)) && r.studentId) {
-            const foundEl = document.querySelector(`[data-student-id="${CSS.escape(r.studentId)}"]`);
-            const newRow = foundEl ? (foundEl.closest('tr, [role="row"]') || foundEl) : null;
+        if (!r.row || !document.body.contains(r.row)) {
+            const newRow = relocateRowInDom(r);
             if (newRow && document.body.contains(newRow)) {
                 r.row = newRow;
                 r.gradeInput = findGradeInputInRow(newRow);
-                r.gradeContainer = newRow.querySelector('.csHi5d') || (r.gradeInput ? r.gradeInput.closest('td, [role="gridcell"]') : newRow.children[1]);
+                r.gradeContainer = findGradeElementInContainer(newRow) ||
+                    (r.gradeInput ? r.gradeInput.closest('td, [role="gridcell"]') : newRow.children?.[1] || null);
             }
         }
 
@@ -68,35 +238,87 @@ if (!window.__classroomSyncLoaded) {
             return r.gradeInput;
         }
 
+        const existingInRow = findGradeInputInRow(r.row);
+        if (existingInRow) {
+            r.gradeInput = existingInRow;
+            return existingInRow;
+        }
+
         if (r.row.scrollIntoView) {
             r.row.scrollIntoView({ block: 'center', behavior: 'instant' });
         }
 
-        const clickTarget = r.gradeContainer || r.row.querySelector('.csHi5d, td:nth-child(2), [jsslot]');
-        if (clickTarget) {
-            clickTarget.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
-            clickTarget.click();
-            for (let attempt = 0; attempt < 8; attempt++) {
-                await sleep(50);
-                const appeared = findGradeInputInRow(r.row);
+        const neighbors = getNeighborContainers(r.row);
+        const searchRoots = [r.row, ...neighbors];
+
+        // 1. Пробуємо відкрити поле кліком у межах r.row
+        const primaryTarget = r.gradeContainer ||
+            findGradeElementInContainer(r.row) ||
+            r.row.querySelector('.csHi5d, td:nth-child(2), [jsslot]');
+
+        if (primaryTarget) {
+            const appeared = await clickAndWaitForInput(primaryTarget, searchRoots);
+            if (appeared) {
+                r.gradeInput = appeared;
+                return appeared;
+            }
+        }
+
+        // 2. Якщо у межах r.row не відкрилось — шукаємо область оцінки (___/30, input.mark-cell, input) у сусідніх вузлах
+        for (const neighbor of neighbors) {
+            const existingInNeighbor = findGradeInputInRow(neighbor);
+            if (existingInNeighbor) {
+                r.gradeInput = existingInNeighbor;
+                return existingInNeighbor;
+            }
+            const neighborGradeEl = findGradeElementInContainer(neighbor);
+            if (neighborGradeEl && neighborGradeEl !== primaryTarget) {
+                const appeared = await clickAndWaitForInput(neighborGradeEl, [neighbor, r.row]);
                 if (appeared) {
                     r.gradeInput = appeared;
                     return appeared;
                 }
             }
         }
+
         return null;
     }
 
     function parseRowScoreAndMax(row) {
-        const nameEl = row.querySelector('.YVvGBb') || row.querySelector('td:first-child a, td:first-child span, [role="gridcell"]:first-child span');
+        const nameEl = row.querySelector('.YVvGBb') ||
+            row.querySelector('a[href*="/student/"] span, td:first-child a, td:first-child span, [role="gridcell"]:first-child span');
         if (!nameEl) return null;
 
         const rawName = (nameEl.innerText || nameEl.textContent || '').replace(/\s+/g, ' ').trim();
         if (!rawName) return null;
 
-        const gradeInput = findGradeInputInRow(row);
-        const gradeContainer = row.querySelector('.csHi5d') || (gradeInput ? gradeInput.closest('td, [role="gridcell"]') : row.children[1]);
+        const neighbors = getNeighborContainers(row);
+        let gradeInput = findGradeInputInRow(row);
+        if (!gradeInput) {
+            for (const n of neighbors) {
+                const found = findGradeInputInRow(n);
+                if (found) {
+                    gradeInput = found;
+                    break;
+                }
+            }
+        }
+
+        let gradeContainer = row.querySelector('.csHi5d') ||
+            (gradeInput ? gradeInput.closest('td, [role="gridcell"]') : null) ||
+            findGradeElementInContainer(row) ||
+            row.children?.[1] ||
+            null;
+
+        if (!gradeContainer) {
+            for (const n of neighbors) {
+                const found = findGradeElementInContainer(n);
+                if (found) {
+                    gradeContainer = found;
+                    break;
+                }
+            }
+        }
 
         let rawScoreText = '';
         if (gradeInput && gradeInput.value.trim() !== '') {
@@ -108,8 +330,9 @@ if (!window.__classroomSyncLoaded) {
         }
 
         let rowMax = null;
-        if (gradeContainer) {
-            const containerClone = gradeContainer.cloneNode(true);
+        const maxSources = [gradeContainer, row, ...neighbors].filter(Boolean);
+        for (const srcEl of maxSources) {
+            const containerClone = srcEl.cloneNode(true);
             containerClone.querySelectorAll('.eduhub-cr-badge').forEach(b => b.remove());
             const containerText = (containerClone.innerText || containerClone.textContent || '').replace(/\s+/g, ' ');
             const slashMatch = containerText.match(/\/\s*(\d+(?:[.,]\d+)?)/);
@@ -117,6 +340,7 @@ if (!window.__classroomSyncLoaded) {
                 const parsedMax = Number(slashMatch[1].replace(',', '.'));
                 if (!Number.isNaN(parsedMax) && parsedMax > 0) {
                     rowMax = parsedMax;
+                    break;
                 }
             }
         }
@@ -135,6 +359,7 @@ if (!window.__classroomSyncLoaded) {
         let rawScore = null;
         if (rawScoreText) {
             const beforeSlash = rawScoreText.split('/')[0];
+            // Якщо перед "/" стоять підкреслення (___/30) без цифр — оцінка ще не виставлена (rawScore = null)
             const scoreMatch = beforeSlash.match(/(\d+(?:[.,]\d+)?)/);
             if (scoreMatch) {
                 const num = Number(scoreMatch[1].replace(',', '.'));
@@ -144,9 +369,21 @@ if (!window.__classroomSyncLoaded) {
             }
         }
 
+        const studentId = row.getAttribute('data-student-id') ||
+            row.querySelector('[data-student-id]')?.getAttribute('data-student-id') ||
+            null;
+        const submissionId = row.getAttribute('data-submission-id') ||
+            row.querySelector('[data-submission-id]')?.getAttribute('data-submission-id') ||
+            null;
+        const focusId = row.getAttribute('data-focus-id') ||
+            row.querySelector('[data-focus-id]')?.getAttribute('data-focus-id') ||
+            null;
+
         return {
             row,
-            studentId: row.getAttribute('data-student-id') || null,
+            studentId,
+            submissionId,
+            focusId,
             name: rawName,
             gradeInput,
             gradeContainer,
@@ -203,15 +440,24 @@ if (!window.__classroomSyncLoaded) {
     }
 
     async function writeValueToClassroomInput(input, newValue, badgeText = '', isRetry = false) {
-        if (!input) return false;
-        const strVal = String(newValue);
+        if (!input || !document.body.contains(input)) return false;
+        const strVal = String(newValue).trim();
 
         const nativeInputValueSetter = Object.getOwnPropertyDescriptor(
             window.HTMLInputElement.prototype,
             'value'
         )?.set;
 
+        // Активуємо поле як користувач і даємо Google Classroom час увімкнути контролер редагування
+        input.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
         input.focus();
+        input.click();
+        await sleep(45);
+
+        if (typeof input.select === 'function') {
+            try { input.select(); } catch (_) { /* ignore */ }
+        }
+
         if (nativeInputValueSetter) {
             nativeInputValueSetter.call(input, strVal);
         } else {
@@ -230,6 +476,9 @@ if (!window.__classroomSyncLoaded) {
             inputType: 'insertText'
         }));
         input.dispatchEvent(new Event('change', { bubbles: true }));
+
+        await sleep(35);
+
         input.dispatchEvent(new KeyboardEvent('keydown', {
             key: 'Enter',
             code: 'Enter',
@@ -247,9 +496,10 @@ if (!window.__classroomSyncLoaded) {
         input.blur();
         input.dispatchEvent(new FocusEvent('blur', { bubbles: true }));
 
-        await sleep(80);
+        await sleep(120);
 
-        if (String(input.value ?? '').trim() !== strVal.trim()) {
+        const currentVal = String(input.value ?? '').trim();
+        if (currentVal !== strVal) {
             if (!isRetry) {
                 return writeValueToClassroomInput(input, newValue, badgeText, true);
             }
@@ -324,10 +574,12 @@ if (!window.__classroomSyncLoaded) {
                     const rawScores = {};
 
                     for (const r of parsedRows) {
-                        if (r.rawScore === null) continue;
+                        if (r.rawScore === null || r.rawScore === undefined) continue;
+                        const cleanStudentName = String(r.name || '').trim();
+                        if (!cleanStudentName) continue;
                         const effMax = r.rowMax || detectedMax || null;
-                        grades[r.name] = Math.round(r.rawScore);
-                        rawScores[r.name] = {
+                        grades[cleanStudentName] = Math.round(r.rawScore);
+                        rawScores[cleanStudentName] = {
                             raw: r.rawScore,
                             max: effMax
                         };
@@ -454,6 +706,7 @@ if (!window.__classroomSyncLoaded) {
                     );
 
                     let writtenCount = 0;
+                    const writtenEntries = [];
                     const failedRows = [];
                     for (const [rowObj, matchInfo] of matched.entries()) {
                         const inputEl = await ensureGradeInputInRow(rowObj);
@@ -471,7 +724,42 @@ if (!window.__classroomSyncLoaded) {
                             failedRows.push(`${rowObj.name} (поле не відкрилось)`);
                             continue;
                         }
+                        writtenEntries.push({ rowObj, finalVal, badge });
                         writtenCount++;
+                    }
+
+                    // Фінальна звірка: якщо Classroom відкотив значення у першому чи будь-якому іншому рядку
+                    // після асинхронного перерендеру, автоматично повторюємо запис саме для таких рядків
+                    if (writtenEntries.length > 0) {
+                        await sleep(220);
+                        for (const entry of writtenEntries) {
+                            const { rowObj, finalVal, badge } = entry;
+                            const expectedNum = Number(String(finalVal).replace(',', '.'));
+                            const freshRow = (!rowObj.row || !document.body.contains(rowObj.row))
+                                ? (relocateRowInDom(rowObj) || rowObj.row)
+                                : rowObj.row;
+                            if (freshRow) rowObj.row = freshRow;
+
+                            const parsedNow = rowObj.row ? parseRowScoreAndMax(rowObj.row) : null;
+                            const actualScore = parsedNow?.rawScore;
+                            const needsRetry = parsedNow && (
+                                (!Number.isNaN(expectedNum) && actualScore !== expectedNum) ||
+                                (Number.isNaN(expectedNum) && String(parsedNow.gradeInput?.value ?? '').trim() !== String(finalVal).trim())
+                            );
+
+                            if (needsRetry) {
+                                rowObj.gradeInput = parsedNow.gradeInput;
+                                rowObj.gradeContainer = parsedNow.gradeContainer;
+                                const retryInput = await ensureGradeInputInRow(rowObj);
+                                const retryOk = retryInput
+                                    ? await writeValueToClassroomInput(retryInput, finalVal, badge, false)
+                                    : false;
+                                if (!retryOk) {
+                                    writtenCount = Math.max(0, writtenCount - 1);
+                                    failedRows.push(`${rowObj.name} (значення не збереглося)`);
+                                }
+                            }
+                        }
                     }
 
                     sendResponse({

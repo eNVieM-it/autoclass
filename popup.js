@@ -176,6 +176,15 @@ function isHeaderRowText(line) {
     );
 }
 
+function cleanParsedName(raw) {
+    return String(raw || '')
+        .replace(/^\d+[.)]\s*/, '')
+        .replace(/^[\s—–\-:;,.]+|[\s—–\-:;,.]+$/g, '')
+        .replace(/\s*[,;]+\s*/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+}
+
 function parseFreeformGradesText(text) {
     const lines = String(text || '')
         .split(/\r?\n/)
@@ -214,8 +223,8 @@ function parseFreeformGradesText(text) {
                 }
             });
 
-            const cleanName = nameParts.join(' ').replace(/^\d+[.)]\s*/, '').replace(/\s+/g, ' ').trim();
-            if (cleanName && scoreObj) {
+            const cleanName = cleanParsedName(nameParts.join(' '));
+            if (cleanName && /[а-яіїєґa-z]/i.test(cleanName) && scoreObj) {
                 grades[cleanName] = Math.round(scoreObj.raw);
                 rawScores[cleanName] = scoreObj;
                 if (scoreObj.max) detectedMax = scoreObj.max;
@@ -223,13 +232,13 @@ function parseFreeformGradesText(text) {
             return;
         }
 
-        // Варіант 2: Звичайний рядок тексту ("1. Іваненко Олександр — 27/34" або "11 Коваленко Марія")
+        // Варіант 2: Звичайний рядок тексту ("1. Іваненко Олександр — 27/34", "Поборченко Микита, 11", "11 Поборченко Микита")
         let work = line.replace(/^\d+[.)]\s*/, '').trim();
 
         // Оцінка в кінці рядка
-        const endMatch = work.match(/^(.+?)[—–\-:=\s]+(\d+(?:[.,]\d+)?(?:\s*\/\s*\d+(?:[.,]\d+)?)?)\s*(?:балів|бали|бал|б\.|pts|%)?$/i);
+        const endMatch = work.match(/^(.+?)[—–\-:=,\s]+(\d+(?:[.,]\d+)?(?:\s*\/\s*\d+(?:[.,]\d+)?)?)\s*(?:балів|бали|бал|б\.|pts|%)?$/i);
         if (endMatch) {
-            const cleanName = endMatch[1].replace(/[—–\-:;,.]+$/, '').replace(/\s+/g, ' ').trim();
+            const cleanName = cleanParsedName(endMatch[1]);
             const scoreObj = parseScoreToken(endMatch[2]);
             if (cleanName && /[а-яіїєґa-z]/i.test(cleanName) && scoreObj) {
                 grades[cleanName] = Math.round(scoreObj.raw);
@@ -239,11 +248,11 @@ function parseFreeformGradesText(text) {
             }
         }
 
-        // Оцінка на початку рядка ("10 Іваненко Олександр")
-        const startMatch = work.match(/^(\d+(?:[.,]\d+)?(?:\s*\/\s*\d+(?:[.,]\d+)?)?)[—–\-:=\s]+(.+)$/);
+        // Оцінка на початку рядка ("11 Поборченко Микита", "11 — Поборченко Микита")
+        const startMatch = work.match(/^(\d+(?:[.,]\d+)?(?:\s*\/\s*\d+(?:[.,]\d+)?)?)[—–\-:=,\s]+(.+)$/);
         if (startMatch) {
             const scoreObj = parseScoreToken(startMatch[1]);
-            const cleanName = startMatch[2].replace(/\s+/g, ' ').trim();
+            const cleanName = cleanParsedName(startMatch[2]);
             if (cleanName && /[а-яіїєґa-z]/i.test(cleanName) && scoreObj) {
                 grades[cleanName] = Math.round(scoreObj.raw);
                 rawScores[cleanName] = scoreObj;
@@ -275,15 +284,14 @@ async function refreshBufferUI(forceOpenPreview = false) {
 
     if (count === 0) {
         pill?.classList.remove('has-data');
-        if (countEl) countEl.textContent = '0 оцінок';
+        if (countEl) countEl.textContent = 'Оцінок немає';
         if (clearBtn) clearBtn.hidden = true;
         if (drawer) drawer.hidden = true;
         return;
     }
 
     pill?.classList.add('has-data');
-    const src = data.savedSource ? ` · ${data.savedSource}` : '';
-    if (countEl) countEl.textContent = `Перегляд: ${count} оц.${src}`;
+    if (countEl) countEl.textContent = `Перевірити оцінки: ${count}`;
     if (clearBtn) clearBtn.hidden = false;
 
     if (drawer) {
@@ -379,14 +387,14 @@ function populateNzColumnSelects() {
         const autoOpt = document.createElement('option');
         autoOpt.value = '';
         autoOpt.textContent = state.nzColumns.length > 0
-            ? 'Авто (сьогодні / обрана)'
-            : 'Відкрийте журнал NZ.ua...';
+            ? 'Сьогодні або обрана клітинка'
+            : 'Відкрийте журнал Нові Знання';
         sel.appendChild(autoOpt);
 
         state.nzColumns.forEach(col => {
             const opt = document.createElement('option');
             opt.value = String(col.colIndex);
-            opt.textContent = col.isToday ? `📅 ${col.label} (сьогодні)` : col.label;
+            opt.textContent = col.isToday ? `${col.label} (сьогодні)` : col.label;
             sel.appendChild(opt);
         });
 
@@ -430,11 +438,11 @@ async function refreshNzColumns(showToast = false) {
             }
 
             if (nzHint) {
-                nzHint.textContent = `${info.studentCount} учн.`;
-                nzHint.hidden = !(info.studentCount > 0);
+                nzHint.textContent = '';
+                nzHint.hidden = true;
             }
             if (showToast) {
-                showStatus(`Оновлено колонки журналу (${state.nzColumns.length} дат).`, 'success');
+                showStatus(`Дати журналу оновлено (${state.nzColumns.length}).`, 'success');
             }
         }
     } catch (err) {
@@ -500,7 +508,7 @@ function populateMeetHistorySelect() {
 
     const curOpt = document.createElement('option');
     curOpt.value = 'current';
-    curOpt.textContent = 'Поточний / останній урок';
+    curOpt.textContent = 'Поточний урок';
     sel.appendChild(curOpt);
 
     state.meetHistory.forEach(item => {
@@ -510,7 +518,7 @@ function populateMeetHistorySelect() {
         const dateStr = d.toLocaleDateString('uk-UA', { day: '2-digit', month: '2-digit' });
         const timeStr = d.toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' });
         const mins = Math.max(1, Math.round(((item.updatedAt || item.startedAt) - item.startedAt) / 60000));
-        opt.textContent = `☁️ ${dateStr} ${timeStr} · ${item.code} (${mins} хв, ${item.participants?.length || 0} учн.)`;
+        opt.textContent = `${dateStr} о ${timeStr} — ${mins} хв (${item.participants?.length || 0} учн.)`;
         sel.appendChild(opt);
     });
 
@@ -572,13 +580,13 @@ function renderMeetUI() {
     }
 
     if (!session || entries.length === 0) {
-        if (metaEl) metaEl.textContent = 'учн.';
+        if (metaEl) metaEl.textContent = 'присутніх';
         if (searchRow) searchRow.hidden = true;
         if (listEl) {
             listEl.innerHTML = `
               <div class="visual-empty">
                 <img src="icons/fa/meet.svg" class="shock-ic lg" alt="">
-                <span>Очікування уроку Meet</span>
+                <span>Урок у Meet ще не почався</span>
               </div>
             `;
         }
@@ -586,7 +594,7 @@ function renderMeetUI() {
     }
 
     const durationMins = Math.max(1, Math.round(((session.updatedAt || Date.now()) - (session.startedAt || Date.now())) / 60000));
-    if (metaEl) metaEl.textContent = `учн. · ${durationMins} хв`;
+    if (metaEl) metaEl.textContent = `присутніх · ${durationMins} хв`;
     if (searchRow) searchRow.hidden = collapsed || entries.length < 6;
 
     entries.sort((a, b) => a[1].name.localeCompare(b[1].name, 'uk'));
@@ -621,16 +629,12 @@ function renderMeetUI() {
             renderMeetUI();
         });
 
-        const dot = document.createElement('span');
-        dot.className = `online-dot${p.isOnline ? ' is-online' : ''}`;
-
         const nameSpan = document.createElement('span');
         nameSpan.className = 'participant-name';
         nameSpan.textContent = p.name;
         nameSpan.title = p.name;
 
         left.appendChild(chk);
-        left.appendChild(dot);
         left.appendChild(nameSpan);
 
         const right = document.createElement('div');
@@ -638,16 +642,9 @@ function renderMeetUI() {
 
         const minBadge = document.createElement('span');
         minBadge.className = `minutes-badge${isShort ? ' is-short' : ''}`;
-        const clockImg = document.createElement('img');
-        clockImg.src = 'icons/fa/clock.svg';
-        clockImg.className = 'shock-ic xs';
-        clockImg.alt = '';
-        const minText = document.createElement('span');
-        minText.textContent = isShort
-            ? `${window.EduHubShared.formatMinutes(p.totalSeconds)} (<10% → Н)`
+        minBadge.textContent = isShort
+            ? `${window.EduHubShared.formatMinutes(p.totalSeconds)} · Н`
             : window.EduHubShared.formatMinutes(p.totalSeconds);
-        minBadge.appendChild(clockImg);
-        minBadge.appendChild(minText);
 
         const selfBtn = document.createElement('button');
         selfBtn.type = 'button';
@@ -778,29 +775,16 @@ async function inspectCurrentBrowserContext() {
         if (contextText) contextText.textContent = 'Classroom · Meet · NZ';
     }
 
-    // Підтягуємо інформацію з Classroom (якщо є вкладка у вікні)
+    // Підтягуємо інформацію з Classroom (якщо є вкладка у вікні) — ніколи не видаляємо вже зібрані оцінки при зміні вкладки!
     const crTab = await findTabByHost('classroom.google.com');
     if (crTab) {
         try {
-            const st = await chrome.storage.local.get(['savedClassroomUrl', 'savedSource']);
-            const isFromCr = st.savedSource && st.savedSource.includes('Classroom');
-            if (isFromCr && st.savedClassroomUrl && st.savedClassroomUrl !== crTab.url) {
-                // Користувач перейшов в інший клас/завдання — очищаємо старий перегляд попереднього класу
-                await chrome.storage.local.remove(['savedGrades', 'savedRawScores', 'savedPreviewDetails', 'savedSource']);
-                await refreshBufferUI(false);
-            }
             const info = await sendMessageWithFallback(crTab.id, 'classroom.js', { action: 'inspectClassroom' });
             if (info?.success && info.totalStudents > 0) {
                 state.detectedClassroomMax = info.detectedMax || null;
-                if (crHint) {
-                    const text = info.detectedMax
-                        ? `${info.totalStudents} учн. · /${info.detectedMax}`
-                        : `${info.totalStudents} учн.`;
-                    crHint.textContent = text;
-                    crHint.hidden = false;
-                }
                 syncScaleUI();
-            } else if (crHint) {
+            }
+            if (crHint) {
                 crHint.textContent = '';
                 crHint.hidden = true;
             }
@@ -925,7 +909,7 @@ function bindEvents() {
         if (pasteBox) pasteBox.hidden = true;
         pasteBtn?.classList.remove('is-open');
         await refreshBufferUI(true);
-        showStatus(`Розпізнано ${count} учн.! Перевірте або переведіть бали нижче.`, 'success');
+        showStatus(`Завантажено оцінок: ${count}.`, 'success');
     });
 
     document.getElementById('toggleBufferPreviewBtn')?.addEventListener('click', () => {
@@ -974,7 +958,17 @@ function bindEvents() {
             });
 
             if (res?.success) {
-                if (crTab.url) {
+                if (res.grades && Object.keys(res.grades).length > 0) {
+                    const patch = {
+                        savedGrades: res.grades,
+                        savedRawScores: res.rawScores || {},
+                        savedPreviewDetails: {},
+                        savedAt: Date.now(),
+                        savedSource: res.detectedMax ? `Classroom (/${res.detectedMax})` : 'Classroom'
+                    };
+                    if (crTab.url) patch.savedClassroomUrl = crTab.url;
+                    await chrome.storage.local.set(patch);
+                } else if (crTab.url) {
                     await chrome.storage.local.set({ savedClassroomUrl: crTab.url });
                 }
                 if (res.detectedMax) {
@@ -982,7 +976,7 @@ function bindEvents() {
                     syncScaleUI();
                 }
                 await refreshBufferUI(true);
-                showStatus(`Взято з Classroom: ${res.count} оц.`, 'success');
+                showStatus(`Зібрано оцінок: ${res.count}.`, 'success');
             } else {
                 showStatus(res?.message || 'Оцінок не знайдено.', 'error');
             }
@@ -1072,7 +1066,7 @@ function bindEvents() {
 
             await refreshBufferUI(true);
             showStatus(
-                `Переведено (${usedMax} ➔ ${targetMax} б.)! Перегляньте список і натисніть «Виставити».`,
+                `Перераховано (${usedMax} ➔ ${targetMax}). Перевірте список нижче.`,
                 'success'
             );
         } catch (err) {
@@ -1096,12 +1090,12 @@ function bindEvents() {
             });
 
             if (res?.success) {
-                showStatus(`Виставлено в Classroom: ${res.count} оц.!`, 'success');
+                showStatus(`Вписано в Classroom: ${res.count}.`, 'success');
                 if (res.unmatched?.length > 0) {
                     showDetails('Не знайдено у Classroom', res.unmatched);
                 }
             } else {
-                showStatus(res?.message || 'Помилка виставлення.', 'error');
+                showStatus(res?.message || 'Не вдалося вписати оцінки.', 'error');
             }
         } catch (err) {
             showStatus(err.message, 'error');
@@ -1142,7 +1136,7 @@ function bindEvents() {
                     state.knownClassStudents = res.studentNames;
                 }
                 const colNote = res.columnLabel ? ` (${res.columnLabel})` : '';
-                showStatus(`Виставлено в NZ${colNote}: ${res.count} оц.! Натисніть «Зберегти» на сайті.`, 'success');
+                showStatus(`Поставлено оцінок: ${res.count}${colNote}.`, 'success');
                 if (res.unmatched?.length > 0) {
                     showDetails('Не знайдено у класі', res.unmatched);
                 }
@@ -1205,12 +1199,12 @@ function bindEvents() {
             clearHistoryArmed = true;
             if (img) img.src = 'icons/fa/trash-confirm.svg';
             if (btn) btn.title = 'Натисніть ще раз для підтвердження';
-            showStatus('Натисніть ще раз для підтвердження очищення', 'warning');
+            showStatus('Натисніть ще раз, щоб видалити', 'warning');
             clearTimeout(clearHistoryConfirmTimer);
             clearHistoryConfirmTimer = setTimeout(() => {
                 clearHistoryArmed = false;
                 if (img) img.src = 'icons/fa/trash.svg';
-                if (btn) btn.title = 'Видалити обраний урок або очистити історію';
+                if (btn) btn.title = 'Видалити обраний або всі минулі уроки';
             }, 3500);
             return;
         }
@@ -1218,7 +1212,7 @@ function bindEvents() {
         clearHistoryArmed = false;
         clearTimeout(clearHistoryConfirmTimer);
         if (img) img.src = 'icons/fa/trash.svg';
-        if (btn) btn.title = 'Видалити обраний урок або очистити історію';
+        if (btn) btn.title = 'Видалити обраний або всі минулі уроки';
 
         if (state.selectedHistoryId !== 'current') {
             const targetId = state.selectedHistoryId;
@@ -1232,7 +1226,7 @@ function bindEvents() {
             state.meetSession = sanitizeMeetSession(localData.meetSession || null);
             populateMeetHistorySelect();
             renderMeetUI();
-            showStatus('Обраний урок видалено з історії.', 'success');
+            showStatus('Обраний урок видалено.', 'success');
             return;
         }
 
@@ -1264,7 +1258,7 @@ function bindEvents() {
 
         populateMeetHistorySelect();
         renderMeetUI();
-        showStatus(hasActiveCall ? 'Історію уроків очищено.' : 'Історію та поточний список очищено.', 'success');
+        showStatus(hasActiveCall ? 'Минулі уроки очищено.' : 'Усі списки уроків очищено.', 'success');
     });
 
     document.getElementById('meetSearchInput')?.addEventListener('input', () => {
@@ -1367,9 +1361,9 @@ function bindEvents() {
                     showStatus(`Нових «Н» не поставлено${colNote}${detailsStr}.`, 'warning');
                 } else {
                     const extNote = res.externatSkippedCount > 0
-                        ? ` · Екстернат пропущено: ${res.externatSkippedCount}`
+                        ? ` (екстернат: ${res.externatSkippedCount})`
                         : '';
-                    showStatus(`Присутні: ${res.presentCount} · Поставлено «Н»${colNote}: ${res.markedCount}${extNote}`, 'success');
+                    showStatus(`Поставлено «Н»: ${res.markedCount}${colNote}${extNote}.`, 'success');
                 }
                 if (res.markedStudents?.length > 0) {
                     showDetails('Поставлено «Н»', res.markedStudents);
@@ -1397,9 +1391,9 @@ function bindEvents() {
             }
             const res = await sendMessageWithFallback(nzTab.id, 'nz.js', { action: 'exportCsv' });
             if (res?.success) {
-                showStatus('Журнал скачано в Excel!', 'success');
+                showStatus('Журнал збережено в Excel.', 'success');
             } else {
-                showStatus(res?.message || 'Помилка експорту.', 'error');
+                showStatus(res?.message || 'Не вдалося зберегти журнал.', 'error');
             }
         } catch (err) {
             showStatus(err.message, 'error');
@@ -1441,7 +1435,7 @@ function bindEvents() {
         document.body.removeChild(a);
         URL.revokeObjectURL(url);
 
-        showStatus('Присутність скачано!', 'success');
+        showStatus('Присутність збережено в Excel.', 'success');
     });
 
     document.getElementById('importCsvBtn')?.addEventListener('click', () => {
@@ -1584,7 +1578,7 @@ function bindEvents() {
 
             switchTab('grades');
             await refreshBufferUI(true);
-            showStatus(`Завантажено ${count} учн.! За потреби натисніть «Перевести», а потім «Виставити».`, 'success');
+            showStatus(`Завантажено оцінок: ${count}.`, 'success');
         } catch (err) {
             showStatus(err.message, 'error');
         }
@@ -1682,7 +1676,7 @@ function setDocsLogButtonLabel(mainText, subText = '') {
     if (btnEl) {
         btnEl.title = subText
             ? `${mainText} — ${subText}`
-            : 'Для просунутих: обрати файл у папці Документи для автоматичного запису всіх уроків';
+            : 'Обрати файл у папці Документи для автоматичного збереження відвідуваності';
     }
     if (!titleEl) return;
     titleEl.textContent = '';
@@ -1703,7 +1697,7 @@ function setDocsLogButtonLabel(mainText, subText = '') {
 async function syncDocsLogFile(requestPerm = false) {
     const handle = await getDocsLogHandle();
     if (!handle) {
-        setDocsLogButtonLabel('Лог-файл у Документах');
+        setDocsLogButtonLabel('Автозбереження уроків');
         return;
     }
 
@@ -1713,11 +1707,11 @@ async function syncDocsLogFile(requestPerm = false) {
             perm = await handle.requestPermission({ mode: 'readwrite' });
         }
         if (perm !== 'granted') {
-            setDocsLogButtonLabel('Підтвердити лог Meet', handle.name);
+            setDocsLogButtonLabel('Підтвердити файл уроків', handle.name);
             return;
         }
 
-        // Читаємо існуючий файл, щоб зберегти старі записи, і дописуємо всі нові/хмарні уроки
+        // Читаємо існуючий файл, щоб зберегти старі записи, і дописуємо всі нові уроки
         const existingFile = await handle.getFile();
         const existingText = (await existingFile.text()).replace(/^\uFEFF/, '');
         const existingLines = existingText.split(/\r?\n/).filter(l => l.trim().length > 0);
@@ -1739,7 +1733,7 @@ async function syncDocsLogFile(requestPerm = false) {
         await writable.write(mergedCsv);
         await writable.close();
 
-        setDocsLogButtonLabel('Лог Meet підключено', handle.name);
+        setDocsLogButtonLabel('Автозбереження увімкнено', handle.name);
     } catch (err) {
         const lockErrors = new Set([
             'NoModificationAllowedError',
@@ -1749,16 +1743,16 @@ async function syncDocsLogFile(requestPerm = false) {
         if (err && lockErrors.has(err.name)) {
             setDocsLogButtonLabel('Файл відкритий в Excel', handle.name);
             if (requestPerm) {
-                showStatus('Файл відкритий в Excel — закрийте його для оновлення логу.', 'warning');
+                showStatus('Закрийте файл в Excel, щоб зберегти дані уроку.', 'warning');
             }
             return;
         }
         if (err?.name === 'NotFoundError') {
             await removeDocsLogHandle();
-            setDocsLogButtonLabel('Лог-файл у Документах');
+            setDocsLogButtonLabel('Автозбереження уроків');
             return;
         }
-        setDocsLogButtonLabel('Помилка доступу до логу', handle.name);
+        setDocsLogButtonLabel('Немає доступу до файлу', handle.name);
     }
 }
 

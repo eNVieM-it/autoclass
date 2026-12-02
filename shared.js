@@ -175,6 +175,35 @@ if (!window.EduHubShared) {
         GENDER_NEUTRAL_DIMINUTIVES[normalize(key)] = list.map(v => normalize(v));
     }
 
+    function analyzeCasing(str) {
+        const words = String(str || '')
+            .split(/[\s.,()/\\|_-]+/)
+            .map(w => w.replace(/[^a-zA-Zа-яА-ЯіїєґІЇЄҐ]/g, ''))
+            .filter(Boolean);
+        if (words.length === 0) return 'mixed';
+
+        if (words.every(w => w === w.toLowerCase())) return 'lower';
+        if (words.every(w => w === w.toUpperCase())) return 'upper';
+        if (words.every(w => {
+            const first = w[0];
+            const rest = w.slice(1);
+            return first === first.toUpperCase() && rest === rest.toLowerCase();
+        })) {
+            return 'title';
+        }
+        return 'mixed';
+    }
+
+    function splitRawNameWords(name) {
+        return cleanDisplayName(name)
+            .normalize('NFC')
+            .replace(/[\u200B-\u200D\uFEFF\u00AD]/g, '')
+            .replace(/['`’‘ʼ´"]/g, '')
+            .trim()
+            .split(/[\s.,()/\\|_-]+/)
+            .filter(w => w.length > 0 && !/^\d+$/.test(w));
+    }
+
     function splitNameWords(name) {
         return normalize(name)
             .split(/[\s.,()/\\|_-]+/)
@@ -322,25 +351,38 @@ if (!window.EduHubShared) {
         targetItems.forEach((item, rowIndex) => {
             if (matched.has(item.ref)) return;
             const targetWords = splitNameWords(item.name);
+            const targetRawWords = splitRawNameWords(item.name);
             if (targetWords.length === 0) return;
 
             for (const srcName of Object.keys(available)) {
                 const srcWords = splitNameWords(srcName);
+                const srcRawWords = splitRawNameWords(srcName);
                 if (srcWords.length === 0) continue;
 
                 let matchedWords = 0;
                 let totalScore = 0;
                 const usedSrc = new Set();
 
-                for (const tw of targetWords) {
+                for (let tIdx = 0; tIdx < targetWords.length; tIdx++) {
+                    const tw = targetWords[tIdx];
+                    const rawTw = targetRawWords[tIdx] || '';
                     let bestIdx = -1;
                     let bestScore = 0;
                     for (let i = 0; i < srcWords.length; i++) {
                         if (!usedSrc.has(i)) {
-                            const score = getWordMatchScore(tw, srcWords[i]);
-                            if (score > bestScore) {
-                                bestScore = score;
-                                bestIdx = i;
+                            const baseScore = getWordMatchScore(tw, srcWords[i]);
+                            if (baseScore > 0) {
+                                const rawSw = srcRawWords[i] || '';
+                                const tCase = rawTw ? analyzeCasing(rawTw) : 'mixed';
+                                const sCase = rawSw ? analyzeCasing(rawSw) : 'mixed';
+                                const caseBonus = (rawTw && rawSw && (tCase === sCase || (tCase === 'title' && sCase === 'title')))
+                                    ? 0.5
+                                    : 0;
+                                const score = baseScore + caseBonus;
+                                if (score > bestScore) {
+                                    bestScore = score;
+                                    bestIdx = i;
+                                }
                             }
                         }
                     }
@@ -534,6 +576,7 @@ if (!window.EduHubShared) {
         DEFAULT_SCALE_SETTINGS,
         cleanDisplayName,
         normalize,
+        analyzeCasing,
         splitNameWords,
         getWordMatchScore,
         matchRecordsToRows,

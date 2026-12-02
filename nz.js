@@ -398,10 +398,18 @@ if (!window.__nzSyncLoaded) {
             (async () => {
                 try {
                     const storageData = await chrome.storage.local.get(['savedGrades', 'nameAliases']);
-                    const grades = storageData.savedGrades || {};
+                    const grades = (storageData && storageData.savedGrades && typeof storageData.savedGrades === 'object')
+                        ? storageData.savedGrades
+                        : {};
                     const aliases = storageData.nameAliases || {};
 
-                    if (Object.keys(grades).length === 0) {
+                    const hasAnyGrade = Object.values(grades).some(val =>
+                        Array.isArray(val)
+                            ? val.some(v => String(v ?? '').trim() !== '')
+                            : String(val ?? '').trim() !== ''
+                    );
+
+                    if (!hasAnyGrade) {
                         sendResponse({
                             success: false,
                             message: 'Немає оцінок у списку. Візьміть оцінки з Classroom або вставте свій список.'
@@ -428,7 +436,7 @@ if (!window.__nzSyncLoaded) {
                         if (colIndex === -1) {
                             sendResponse({
                                 success: false,
-                                message: 'Оберіть дату (колонку уроку) у списку вище!'
+                                message: 'Оберіть дату уроку у списку!'
                             });
                             return;
                         }
@@ -520,7 +528,7 @@ if (!window.__nzSyncLoaded) {
                     if (colIndex === -1) {
                         sendResponse({
                             success: false,
-                            message: 'Оберіть дату (колонку уроку) у списку!'
+                            message: 'Оберіть дату уроку у списку!'
                         });
                         return;
                     }

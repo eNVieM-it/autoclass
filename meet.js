@@ -392,8 +392,8 @@ if (!window.__eduHubMeetLoaded) {
 
             const scanBtn = document.createElement('button');
             scanBtn.type = 'button';
-            scanBtn.textContent = 'Звірити всіх';
-            scanBtn.title = 'Відкрити панель «Люди» та оновити повний список учнів';
+            scanBtn.textContent = 'Оновити';
+            scanBtn.title = 'Відкрити список «Люди» та оновити всіх присутніх';
             Object.assign(scanBtn.style, {
                 background: 'rgba(255,255,255,0.14)',
                 color: '#fff',
@@ -406,11 +406,11 @@ if (!window.__eduHubMeetLoaded) {
             });
 
             scanBtn.addEventListener('click', async () => {
-                scanBtn.textContent = 'Сканую...';
+                scanBtn.textContent = 'Оновлюю...';
                 await openPeoplePanelAndScan();
                 scanBtn.textContent = 'Оновлено ✓';
                 setTimeout(() => {
-                    if (scanBtn.isConnected) scanBtn.textContent = 'Звірити всіх';
+                    if (scanBtn.isConnected) scanBtn.textContent = 'Оновити';
                 }, 1800);
             });
 

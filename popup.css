@@ -1223,20 +1223,11 @@ body.is-sidepanel .students-card {
 .minutes-badge {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 4px 10px;
-  border-radius: 999px;
-  background: var(--neu-bg);
-  box-shadow: var(--neu-shadow-out-sm);
-  color: var(--meet-blue-dark);
+  padding: 2px 4px;
+  color: var(--text-sub);
   font-size: 14px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-}
-
-.minutes-badge .shock-ic.xs {
-  width: 14px;
-  height: 14px;
 }
 
 .minutes-badge.is-short {
@@ -1250,16 +1241,23 @@ body.is-sidepanel .students-card {
   border-radius: 999px;
   background: transparent;
   color: var(--text-sub);
+  opacity: 0.32;
   font-size: 16px;
   line-height: 1;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease;
+  transition: background 0.15s ease, color 0.15s ease, opacity 0.15s ease;
+}
+
+.participant-row:hover .self-btn,
+.self-btn:focus-visible {
+  opacity: 0.85;
 }
 
 .self-btn:hover {
+  opacity: 1;
   background: var(--n-soft);
   color: var(--n-red);
 }
@@ -1669,6 +1667,79 @@ body.is-sidepanel .students-card {
 
 #bindDocumentsLogBtn:active {
   box-shadow: inset 4px 4px 8px rgba(204, 180, 156, 0.7), inset -4px -4px 8px rgba(255, 255, 255, 0.9);
+  transform: translateY(0);
+}
+
+/* Приглушений згорнутий блок минулих уроків */
+.subtle-disclosure {
+  margin-top: 2px;
+}
+
+.subtle-disclosure[hidden] {
+  display: none !important;
+}
+
+.subtle-summary {
+  list-style: none;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-sub);
+  transition: color 0.15s ease;
+}
+
+.subtle-summary::-webkit-details-marker {
+  display: none;
+}
+
+.subtle-summary::after {
+  content: '▾';
+  font-size: 13px;
+  opacity: 0.7;
+}
+
+.subtle-disclosure[open] .subtle-summary::after {
+  content: '▴';
+}
+
+.subtle-summary:hover {
+  color: var(--text-main);
+}
+
+.subtle-picker {
+  margin-top: 8px;
+}
+
+/* Приглушена додаткова картка на вкладці Excel */
+#bindDocumentsLogBtn.subtle-card {
+  margin-top: 6px;
+  min-height: 64px;
+  background: var(--neu-bg);
+  border: var(--neu-border);
+  box-shadow: var(--neu-shadow-out-sm);
+  opacity: 0.9;
+}
+
+#bindDocumentsLogBtn.subtle-card .diagram-title,
+#bindDocumentsLogBtn.subtle-card .diagram-chevron {
+  color: var(--text-sub);
+  font-size: 15.5px;
+}
+
+#bindDocumentsLogBtn.subtle-card:hover {
+  opacity: 1;
+  background: var(--neu-surface-hover);
+  box-shadow: var(--neu-shadow-out-sm);
+  transform: translateY(-1px);
+}
+
+#bindDocumentsLogBtn.subtle-card:active {
+  box-shadow: var(--neu-shadow-pressed);
   transform: translateY(0);
 }
 
