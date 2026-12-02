@@ -190,6 +190,101 @@ if (!window.__nzSyncLoaded) {
         }
     }
 
+    function isStandardTableBgRgb(r, g, b, a = 1) {
+        if (a <= 0.05) return true; // Прозорий
+        // Білий або дуже світлий нейтральний сірий ("зебра" таблиці, де R ≈ G ≈ B)
+        const maxDiff = Math.max(r, g, b) - Math.min(r, g, b);
+        if (r >= 235 && g >= 235 && b >= 235 && maxDiff <= 12) {
+            return true;
+        }
+        return false;
+    }
+
+    function hasNonStandardColorString(styleStr) {
+        if (!styleStr) return false;
+        const lower = String(styleStr).trim().toLowerCase();
+        if (!lower || lower === 'none' || lower === 'transparent' || lower === 'inherit' || lower === 'initial') {
+            return false;
+        }
+
+        // Якщо є градієнт у background-image
+        if (lower.includes('gradient(')) {
+            return true;
+        }
+
+        // Перевіряємо всі rgb(...) та rgba(...)
+        const rgbRegex = /rgba?\(\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)(?:\s*[,/]\s*(\d+(?:\.\d+)?))?\s*\)/g;
+        let m;
+        while ((m = rgbRegex.exec(lower)) !== null) {
+            const r = Number(m[1]);
+            const g = Number(m[2]);
+            const b = Number(m[3]);
+            const a = m[4] !== undefined ? Number(m[4]) : 1;
+            if (!isStandardTableBgRgb(r, g, b, a)) return true;
+        }
+
+        // Hex-коди (#rgb, #rgba, #rrggbb, #rrggbbaa)
+        const hexRegex = /#([0-9a-f]{3,8})\b/g;
+        while ((m = hexRegex.exec(lower)) !== null) {
+            const hex = m[1];
+            let r = 0, g = 0, b = 0, a = 1;
+            if (hex.length === 3 || hex.length === 4) {
+                r = parseInt(hex[0] + hex[0], 16);
+                g = parseInt(hex[1] + hex[1], 16);
+                b = parseInt(hex[2] + hex[2], 16);
+                if (hex.length === 4) a = parseInt(hex[3] + hex[3], 16) / 255;
+            } else if (hex.length === 6 || hex.length === 8) {
+                r = parseInt(hex.slice(0, 2), 16);
+                g = parseInt(hex.slice(2, 4), 16);
+                b = parseInt(hex.slice(4, 6), 16);
+                if (hex.length === 8) a = parseInt(hex.slice(6, 8), 16) / 255;
+            } else {
+                continue;
+            }
+            if (!isStandardTableBgRgb(r, g, b, a)) return true;
+        }
+
+        // Іменовані кольори в інлайн-стилі background / background-color (окрім white/transparent)
+        const bgPropMatch = lower.match(/background(?:-color)?\s*:\s*([a-z]+)/);
+        if (bgPropMatch && !['white', 'transparent', 'inherit', 'initial', 'none'].includes(bgPropMatch[1])) {
+            return true;
+        }
+
+        return false;
+    }
+
+    function isHighlightedExternatRow(row, targetTd = null) {
+        if (!row) return false;
+
+        const targetInput = targetTd?.querySelector('input.mark-cell');
+        if (
+            targetInput &&
+            (targetInput.disabled ||
+                targetInput.readOnly ||
+                targetInput.hasAttribute('disabled') ||
+                targetInput.hasAttribute('readonly'))
+        ) {
+            return true;
+        }
+
+        const elementsToCheck = [row, row.children?.[0], row.children?.[1]].filter(Boolean);
+        for (const el of elementsToCheck) {
+            const inlineStyle = el.getAttribute('style') || '';
+            if (hasNonStandardColorString(inlineStyle)) {
+                return true;
+            }
+            const computed = window.getComputedStyle(el);
+            if (
+                hasNonStandardColorString(computed.backgroundColor) ||
+                hasNonStandardColorString(computed.backgroundImage)
+            ) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     async function applyBatchUpdates(updates) {
         const BATCH = 20;
         let count = 0;
@@ -266,25 +361,17 @@ if (!window.__nzSyncLoaded) {
                     return true;
                 }
 
-                const matrix = [];
-                const headerColIndices = [];
-
-                students.forEach(({ name, ref: row }) => {
+                const columns = getJournalColumns(table, students);
+                const matrix = students.map(({ name, ref: row }) => {
                     const rowData = [name];
-                    const tds = Array.from(row.children);
-                    tds.forEach((td, index) => {
-                        const input = td.querySelector('input.mark-cell');
-                        if (input) {
-                            rowData.push((input.value || '').trim());
-                            if (headerColIndices.length < rowData.length - 1) {
-                                headerColIndices.push(index);
-                            }
-                        }
+                    columns.forEach(col => {
+                        const val = row.children[col.colIndex]?.querySelector('input.mark-cell')?.value?.trim() || '';
+                        rowData.push(val);
                     });
-                    matrix.push(rowData);
+                    return rowData;
                 });
 
-                const headerRow = extractColumnHeaders(table, headerColIndices);
+                const headerRow = extractColumnHeaders(table, columns.map(c => c.colIndex));
                 const esc = window.EduHubShared.escapeCsvField;
 
                 let csv = '\uFEFF' + headerRow.map(esc).join(';') + '\n';
@@ -468,10 +555,16 @@ if (!window.__nzSyncLoaded) {
                     const updates = [];
                     const markedStudents = [];
                     const skippedStudents = [];
+                    const ignoredExternatStudents = [];
                     let alreadyMarkedCount = 0;
 
                     unmatchedTargets.forEach(student => {
                         const td = student.ref.children[colIndex];
+                        if (isHighlightedExternatRow(student.ref, td)) {
+                            ignoredExternatStudents.push(student.name);
+                            return;
+                        }
+
                         const input = td?.querySelector('input.mark-cell');
                         if (!input) return;
 
@@ -502,6 +595,8 @@ if (!window.__nzSyncLoaded) {
                         presentCount: matched.size,
                         markedCount,
                         alreadyMarkedCount,
+                        externatSkippedCount: ignoredExternatStudents.length,
+                        ignoredExternatStudents,
                         columnLabel,
                         markedStudents,
                         skippedStudents,

@@ -16,15 +16,89 @@ if (!window.EduHubShared) {
         monThresholds: [...DEFAULT_MON_THRESHOLDS]
     };
 
+    function cleanDisplayName(rawName) {
+        return String(rawName || '')
+            .replace(/\((?:ви|you|організатор зустрічі|meeting host|презентація|presentation)\)/gi, '')
+            .replace(/\[[^\]]*\]/g, ' ')
+            .replace(/\s+/g, ' ')
+            .trim();
+    }
+
+    function transliterateLatinToCyrillic(str) {
+        const s = String(str || '').toLowerCase();
+        // Якщо слово не містить латинських літер або вже є кирилицею — не чіпаємо
+        if (!/[a-z]/.test(s) || /[а-яіїєґ]/.test(s)) {
+            return s;
+        }
+        return s
+            .replace(/shch/g, 'щ')
+            .replace(/zh/g, 'ж')
+            .replace(/kh/g, 'х')
+            .replace(/ts/g, 'ц')
+            .replace(/ch/g, 'ч')
+            .replace(/sh/g, 'ш')
+            .replace(/yu/g, 'ю')
+            .replace(/ya/g, 'я')
+            .replace(/ye/g, 'є')
+            .replace(/yi/g, 'ї')
+            .replace(/iu/g, 'ю')
+            .replace(/ia/g, 'я')
+            .replace(/ie/g, 'є')
+            .replace(/[abvgdezijklmnoprstufhy]/g, ch => ({
+                a: 'а', b: 'б', v: 'в', g: 'г', d: 'д', e: 'е', z: 'з',
+                i: 'і', j: 'й', y: 'и', k: 'к', l: 'л', m: 'м', n: 'н',
+                o: 'о', p: 'п', r: 'р', s: 'с', t: 'т', u: 'у', f: 'ф',
+                h: 'г'
+            }[ch] || ch));
+    }
+
+    function normalize(name) {
+        const s = cleanDisplayName(name)
+            .normalize('NFC')
+            .replace(/[\u200B-\u200D\uFEFF\u00AD]/g, '')
+            .replace(/['`’‘ʼ´"]/g, '')
+            .trim();
+
+        const hasCyrillic = /[а-яіїєґА-ЯІЇЄҐ]/.test(s);
+        if (!hasCyrillic && /[a-zA-Z]/.test(s)) {
+            return s
+                .split(/(\s+)/)
+                .map(part => /\s+/.test(part) ? part : transliterateLatinToCyrillic(part))
+                .join('')
+                .toLowerCase();
+        }
+
+        const map = {
+            'a': 'а', 'A': 'а',
+            'B': 'в',
+            'c': 'с', 'C': 'с',
+            'e': 'е', 'E': 'е',
+            'H': 'н',
+            'i': 'і', 'I': 'і',
+            'k': 'к', 'K': 'к',
+            'm': 'м', 'M': 'м',
+            'o': 'о', 'O': 'о',
+            'p': 'р', 'P': 'р',
+            'T': 'т',
+            'x': 'х', 'X': 'х',
+            'y': 'у', 'Y': 'у',
+            'ґ': 'г', 'Ґ': 'г'
+        };
+
+        return s
+            .replace(/[aABcCeHiIkKmMoOpTxXyYґҐ]/g, m => map[m] || m)
+            .toLowerCase();
+    }
+
     // Групи еквівалентних українських імен (повне ім'я ↔ поширені скорочення у Google Meet / Classroom)
     // Чоловічі та жіночі форми розділені, щоб ніколи не плутати Олександра і Олександру.
     const NAME_EQUIVALENT_GROUPS = [
-        ['олександр', 'саша', 'сашко', 'лесь', 'алекс', 'alex'],
+        ['олександр', 'сашко', 'лесь', 'алекс', 'alex'],
         ['олександра', 'саша_ж', 'леся', 'алекса'],
         ['володимир', 'вова', 'володя', 'владлен'],
         ['владислав', 'влад', 'владік', 'владик'],
         ['владислава', 'влада'],
-        ['вячеслав', 'слава', 'славік', 'славик'],
+        ['вячеслав', 'славік', 'славик'],
         ['святослав', 'свят', 'святик'],
         ['ярослав', 'ярік', 'ярик'],
         ['михайло', 'міша', 'мишко', 'миша'],
@@ -45,7 +119,7 @@ if (!window.EduHubShared) {
         ['андрій', 'андрійко', 'енді'],
         ['юрій', 'юра', 'юрко'],
         ['віктор', 'вітя'],
-        ['вікторія', 'віка', 'віта'],
+        ['вікторія', 'виктория', 'віка', 'віта'],
         ['костянтин', 'костя', 'костік'],
         ['роман', 'рома', 'ромчик'],
         ['руслан', 'русік'],
@@ -55,18 +129,18 @@ if (!window.EduHubShared) {
         ['іллі', 'ілля', 'ілюша'],
         ['кирило', 'кіріл', 'кирил'],
         ['анастасія', 'настя', 'настуся', 'ася'],
-        ['марія', 'маша', 'марічка', 'маруся'],
+        ['марія', 'мария', 'маша', 'марічка', 'маруся'],
         ['дарья', 'дарина', 'дарія', 'даша', 'даруся'],
         ['катерина', 'катя', 'катруся', 'кетрін'],
         ['єлизавета', 'ліза', 'лиза'],
         ['анна', 'гануся', 'ганна', 'аня', 'нюта'],
-        ['софія', 'соня', 'софійка'],
+        ['софія', 'софия', 'соня', 'софійка'],
         ['олена', 'альона', 'лена', 'ленка'],
         ['наталія', 'наталя', 'наташа', 'наталка'],
         ['тетяна', 'таня', 'танюша'],
         ['оксана', 'ксюша', 'ксана'],
         ['ірина', 'іра', 'іруся'],
-        ['юлія', 'юля', 'юлічка'],
+        ['юлія', 'юлия', 'юля', 'юлічка'],
         ['маргарита', 'ріта', 'рита'],
         ['вероніка', 'ніка'],
         ['василина', 'вася_ж'],
@@ -84,51 +158,21 @@ if (!window.EduHubShared) {
     const CANONICAL_NAME_MAP = new Map();
     NAME_EQUIVALENT_GROUPS.forEach((group, groupIdx) => {
         group.forEach(variant => {
-            CANONICAL_NAME_MAP.set(variant, `grp_${groupIdx}`);
+            CANONICAL_NAME_MAP.set(normalize(variant), `grp_${groupIdx}`);
         });
     });
 
-    // Спільні гендерно-нейтральні скорочення (Саша, Женя, Валя) — дозволяємо збіг як 1 бал, тільки коли прізвище теж збігається
-    const GENDER_NEUTRAL_DIMINUTIVES = {
+    // Спільні гендерно-нейтральні скорочення (Саша, Женя, Валя, Слава) — дозволяємо збіг як 1 бал, тільки коли прізвище теж збігається
+    const RAW_GENDER_NEUTRAL_DIMINUTIVES = {
         'саша': ['олександр', 'олександра'],
         'женя': ['євген', 'євгеній', 'євгенія'],
         'валя': ['валентин', 'валентина'],
         'слава': ['вячеслав', 'владислав', 'ярослав', 'мирослав', 'мирослава', 'ярослава', 'владислава']
     };
 
-    function cleanDisplayName(rawName) {
-        return String(rawName || '')
-            .replace(/\((?:ви|you|організатор зустрічі|meeting host|презентація|presentation)\)/gi, '')
-            .replace(/\[[^\]]*\]/g, ' ')
-            .replace(/\s+/g, ' ')
-            .trim();
-    }
-
-    function normalize(name) {
-        const s = cleanDisplayName(name)
-            .replace(/['`’‘ʼ´"]/g, '')
-            .trim();
-
-        const map = {
-            'a': 'а', 'A': 'а',
-            'B': 'в',
-            'c': 'с', 'C': 'с',
-            'e': 'е', 'E': 'е',
-            'H': 'н',
-            'i': 'і', 'I': 'і',
-            'k': 'к', 'K': 'к',
-            'M': 'м',
-            'o': 'о', 'O': 'о',
-            'p': 'р', 'P': 'р',
-            'T': 'т',
-            'x': 'х', 'X': 'х',
-            'y': 'у', 'Y': 'у',
-            'ґ': 'г', 'Ґ': 'г'
-        };
-
-        return s
-            .replace(/[aBcCeHiIkMoOpTxXyYґҐ]/g, m => map[m] || m)
-            .toLowerCase();
+    const GENDER_NEUTRAL_DIMINUTIVES = {};
+    for (const [key, list] of Object.entries(RAW_GENDER_NEUTRAL_DIMINUTIVES)) {
+        GENDER_NEUTRAL_DIMINUTIVES[normalize(key)] = list.map(v => normalize(v));
     }
 
     function splitNameWords(name) {
@@ -151,9 +195,43 @@ if (!window.EduHubShared) {
         );
     }
 
+    function toPhonetic(w) {
+        return String(w || '')
+            .replace(/є/g, 'е')
+            .replace(/[їій]/g, 'и')
+            .replace(/ґ/g, 'г');
+    }
+
+    function levenshteinDistance(a, b) {
+        if (a === b) return 0;
+        const m = a.length;
+        const n = b.length;
+        if (m === 0) return n;
+        if (n === 0) return m;
+        if (Math.abs(m - n) > 1) return 2;
+
+        const prev = new Array(n + 1);
+        const curr = new Array(n + 1);
+        for (let j = 0; j <= n; j++) prev[j] = j;
+
+        for (let i = 1; i <= m; i++) {
+            curr[0] = i;
+            for (let j = 1; j <= n; j++) {
+                const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+                curr[j] = Math.min(
+                    prev[j] + 1,
+                    curr[j - 1] + 1,
+                    prev[j - 1] + cost
+                );
+            }
+            for (let j = 0; j <= n; j++) prev[j] = curr[j];
+        }
+        return prev[n];
+    }
+
     // Оцінка збігу двох слів ПІБ:
-    // 2 — точний збіг або точний словниковий еквівалент імені (Влад === Владислав)
-    // 1 — безпечний префіксний збіг або гендерно-нейтральне ім'я (Саша ~ Олександр/Олександра)
+    // 2 — точний збіг, словниковий еквівалент або фонетичний збіг (євич ↔ евич ↔ євіч)
+    // 1 — безпечний префіксний збіг, гендерно-нейтральне ім'я або Левенштейн <= 1
     // 0 — не збігаються
     function getWordMatchScore(w1, w2) {
         if (!w1 || !w2) return 0;
@@ -173,6 +251,14 @@ if (!window.EduHubShared) {
         }
 
         const minLen = Math.min(w1.length, w2.length);
+        if (minLen >= 4) {
+            const p1 = toPhonetic(w1);
+            const p2 = toPhonetic(w2);
+            if (p1 === p2) {
+                return 2;
+            }
+        }
+
         if (minLen < 3) return 0;
 
         if (w1.startsWith(w2) || w2.startsWith(w1)) {
@@ -180,6 +266,16 @@ if (!window.EduHubShared) {
                 return 0;
             }
             return 1;
+        }
+
+        if (minLen >= 4 && !isMaleFemaleCollision(w1, w2)) {
+            const p1 = toPhonetic(w1);
+            const p2 = toPhonetic(w2);
+            const getCons = s => s.replace(/[аеєиіїоуюяь]/g, '');
+            const sameStartOrCons = w1[0] === w2[0] || getCons(p1) === getCons(p2);
+            if ((minLen >= 5 || sameStartOrCons) && levenshteinDistance(p1, p2) <= 1) {
+                return 1;
+            }
         }
 
         return 0;
@@ -321,6 +417,42 @@ if (!window.EduHubShared) {
                 if (competingTargets === 1) {
                     matched.set(item.ref, { value: candidate.val, sourceName: candidate.srcName });
                     delete available[candidate.srcName];
+                } else {
+                    const getConsonants = s => toPhonetic(s).replace(/[аеиоуюяь]/g, '');
+                    let consMatches = 0;
+                    for (const tw of targetWords) {
+                        const twC = getConsonants(tw);
+                        for (const sw of candidate.words) {
+                            const swC = getConsonants(sw);
+                            if (twC.length >= 2 && swC.length >= 2 && (twC === swC || twC.startsWith(swC) || swC.startsWith(twC))) {
+                                consMatches++;
+                                break;
+                            }
+                        }
+                    }
+                    if (consMatches >= 2) {
+                        let otherConsMatches = 0;
+                        for (const otherItem of targetItems) {
+                            if (otherItem.ref === item.ref || matched.has(otherItem.ref)) continue;
+                            const otherWords = splitNameWords(otherItem.name);
+                            let oc = 0;
+                            for (const ow of otherWords) {
+                                const owC = getConsonants(ow);
+                                for (const sw of candidate.words) {
+                                    const swC = getConsonants(sw);
+                                    if (owC.length >= 2 && swC.length >= 2 && (owC === swC || owC.startsWith(swC) || swC.startsWith(owC))) {
+                                        oc++;
+                                        break;
+                                    }
+                                }
+                            }
+                            if (oc >= 2) otherConsMatches++;
+                        }
+                        if (otherConsMatches === 0) {
+                            matched.set(item.ref, { value: candidate.val, sourceName: candidate.srcName });
+                            delete available[candidate.srcName];
+                        }
+                    }
                 }
             } else if (oneMatchCandidates.length > 1) {
                 const getConsonants = s => s.replace(/[аеєиіїоуюяь]/g, '');

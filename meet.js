@@ -110,6 +110,28 @@ if (!window.__eduHubMeetLoaded) {
         return null;
     }
 
+    const MATERIAL_ICON_CLASSES = [
+        'google-material-icons',
+        'material-icons',
+        'material-symbols-outlined',
+        'google-symbols'
+    ];
+
+    function isMaterialIconNode(node, rootEl = null) {
+        let cur = node instanceof Element ? node : node?.parentElement;
+        while (cur) {
+            if (cur.tagName === 'I' || cur.getAttribute('aria-hidden') === 'true') {
+                return true;
+            }
+            if (cur.classList && MATERIAL_ICON_CLASSES.some(cls => cur.classList.contains(cls))) {
+                return true;
+            }
+            if (rootEl && cur === rootEl) break;
+            cur = cur.parentElement;
+        }
+        return false;
+    }
+
     function parseParticipantElement(el) {
         if (!el) return null;
         const fullText = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
@@ -122,6 +144,7 @@ if (!window.__eduHubMeetLoaded) {
 
         const isSelf = /\((?:ви|you)\)/i.test(fullText) ||
             Array.from(el.querySelectorAll('span, div')).some(node => {
+                if (isMaterialIconNode(node, el)) return false;
                 const t = (node.textContent || '').trim().toLowerCase();
                 return t === '(ви)' || t === '(you)' || t === 'ви' || t === 'you';
             });
@@ -133,20 +156,21 @@ if (!window.__eduHubMeetLoaded) {
             'span.zWGUib',
             '[data-self-name]',
             '.XEazBc .notranslate',
-            '.zWGUib',
-            'span[jsslot]'
+            '.zWGUib'
         ];
 
         let rawName = '';
         for (const sel of candidateSelectors) {
-            const found = el.querySelector(sel);
-            if (found) {
+            const matches = el.querySelectorAll(sel);
+            for (const found of matches) {
+                if (isMaterialIconNode(found, el)) continue;
                 const txt = (found.textContent || '').replace(/\s+/g, ' ').trim();
                 if (txt && !IGNORED_EXACT_TEXTS.has(txt.toLowerCase())) {
                     rawName = txt;
                     break;
                 }
             }
+            if (rawName) break;
         }
 
         if (!rawName) {
@@ -157,7 +181,12 @@ if (!window.__eduHubMeetLoaded) {
         }
 
         if (!rawName) {
-            const lines = (el.innerText || '')
+            const clone = el.cloneNode(true);
+            clone.querySelectorAll(
+                'i, button, [aria-hidden="true"], .google-material-icons, .material-icons, .material-symbols-outlined, .google-symbols'
+            ).forEach(techNode => techNode.remove());
+
+            const lines = (clone.innerText || clone.textContent || '')
                 .split(/\r?\n/)
                 .map(s => s.trim())
                 .filter(Boolean);
@@ -177,6 +206,8 @@ if (!window.__eduHubMeetLoaded) {
         if (IGNORED_EXACT_TEXTS.has(cleanName.toLowerCase())) return null;
         // Ігноруємо суто технічні рядки на кшталт "+12" або таймерів "12:34"
         if (/^[+\d:\s]+$/.test(cleanName)) return null;
+        // Ігноруємо технічні назви іконок Google Material Symbols у форматі snake_case
+        if (/^[a-z0-9]+(?:_[a-z0-9]+)+$/.test(cleanName)) return null;
 
         return {
             name: cleanName,
@@ -251,12 +282,14 @@ if (!window.__eduHubMeetLoaded) {
                                     lastSeen: now,
                                     totalSeconds: 5,
                                     isOnline: true,
+                                    missedTicks: 0,
                                     isSelf: false,
                                     isHost: false,
                                     manualOverride: null
                                 };
                             } else {
                                 existing.isOnline = true;
+                                existing.missedTicks = 0;
                                 existing.lastSeen = now;
                             }
                         }
@@ -268,6 +301,7 @@ if (!window.__eduHubMeetLoaded) {
                         const key = window.EduHubShared ? window.EduHubShared.normalize(clean) : clean.toLowerCase();
                         if (key && cachedSession.participants[key]) {
                             cachedSession.participants[key].isOnline = false;
+                            cachedSession.participants[key].missedTicks = 4;
                             cachedSession.participants[key].lastSeen = Date.now();
                         }
                     }
@@ -394,7 +428,19 @@ if (!window.__eduHubMeetLoaded) {
         }
     }
 
-    async function runAttendanceTick(addElapsed = true) {
+    function findPeopleListScrollContainer() {
+        const listEl = document.querySelector('[aria-label*="Учасники"] [role="list"], [aria-label*="Люди"] [role="list"], [aria-label*="People"] [role="list"], [role="list"]');
+        let cur = listEl;
+        while (cur && cur !== document.body) {
+            if (cur.scrollHeight > cur.clientHeight + 4) {
+                return cur;
+            }
+            cur = cur.parentElement;
+        }
+        return listEl?.parentElement || null;
+    }
+
+    async function runAttendanceTick(addElapsed = true, overrideParticipantsMap = null) {
         if (saveInProgress) return cachedSession;
         const meetingCode = getMeetingCode();
         const inCall = isActivelyInCall();
@@ -429,7 +475,19 @@ if (!window.__eduHubMeetLoaded) {
             lastTickTime = now;
 
             const session = await ensureSession(meetingCode, false);
-            const { participantsMap, isFullListVisible } = collectCurrentParticipants();
+            const collected = collectCurrentParticipants();
+            const participantsMap = overrideParticipantsMap instanceof Map
+                ? overrideParticipantsMap
+                : collected.participantsMap;
+            const isFullListVisible = overrideParticipantsMap instanceof Map
+                ? true
+                : collected.isFullListVisible;
+
+            const listContainer = isFullListVisible ? findPeopleListScrollContainer() : null;
+            const isListScrollable = Boolean(
+                listContainer && listContainer.scrollHeight > listContainer.clientHeight
+            );
+
             session.isFullListVisible = isFullListVisible;
             session.updatedAt = now;
 
@@ -443,6 +501,7 @@ if (!window.__eduHubMeetLoaded) {
                         lastSeen: now,
                         totalSeconds: Math.max(5, dtSec),
                         isOnline: true,
+                        missedTicks: 0,
                         isSelf: Boolean(info.isSelf || info.isHost),
                         isHost: info.isHost,
                         manualOverride: null
@@ -451,6 +510,7 @@ if (!window.__eduHubMeetLoaded) {
                     existing.name = info.name || existing.name;
                     existing.lastSeen = now;
                     existing.isOnline = true;
+                    existing.missedTicks = 0;
                     if (info.isSelf || info.isHost) existing.isSelf = true;
                     if (info.isHost) existing.isHost = true;
                     if (addElapsed) {
@@ -460,12 +520,22 @@ if (!window.__eduHubMeetLoaded) {
             }
 
             // Обробка тих, кого зараз не видно в DOM:
-            // Якщо панель «Люди» відкрита — ми бачимо повний список (крім віртуалізованого скролу), тому решта офлайн.
-            // Якщо панель «Люди» закрита — Google Meet ховає плитки поза лімітом сітки, тому раніше підтверджені онлайн-учасники продовжують рахуватись на уроці до виходу.
+            // Якщо повний список зібрано через повний скрол (overrideParticipantsMap) або список вміщується без скролу — решта офлайн після порогу або одразу при повному скані.
+            // Якщо панель «Люди» відкрита і має віртуалізований скрол (scrollHeight > clientHeight) — не скидаємо isOnline після першого пропуску, чекаємо 4 пропущені тіки поспіль.
             for (const [key, p] of Object.entries(session.participants)) {
                 if (!participantsMap.has(key)) {
-                    if (isFullListVisible) {
+                    if (overrideParticipantsMap instanceof Map) {
+                        p.missedTicks = 4;
                         p.isOnline = false;
+                    } else if (isFullListVisible) {
+                        p.missedTicks = (Number(p.missedTicks) || 0) + 1;
+                        const maxMissed = isListScrollable ? 4 : 3;
+                        if (p.missedTicks >= maxMissed) {
+                            p.isOnline = false;
+                        } else if (p.isOnline && addElapsed) {
+                            p.totalSeconds = (Number(p.totalSeconds) || 0) + dtSec;
+                            p.lastSeen = now;
+                        }
                     } else if (p.isOnline && addElapsed) {
                         p.totalSeconds = (Number(p.totalSeconds) || 0) + dtSec;
                         p.lastSeen = now;
@@ -494,13 +564,24 @@ if (!window.__eduHubMeetLoaded) {
         return new Promise(r => setTimeout(r, ms));
     }
 
+    function mergeIntoParticipantsMap(targetMap, sourceMap) {
+        for (const [key, info] of sourceMap.entries()) {
+            const prev = targetMap.get(key);
+            targetMap.set(key, {
+                name: prev?.name || info.name,
+                isSelf: Boolean(prev?.isSelf || info.isSelf),
+                isHost: Boolean(prev?.isHost || info.isHost)
+            });
+        }
+    }
+
     async function openPeoplePanelAndScan() {
         const meetingCode = getMeetingCode();
         if (!meetingCode || !isActivelyInCall()) {
             return { success: false, message: 'Відкрийте активний урок у Google Meet.' };
         }
 
-        let listItems = document.querySelectorAll('[role="listitem"][data-participant-id]');
+        const listItems = document.querySelectorAll('[role="listitem"][data-participant-id]');
         let openedTemporarily = false;
 
         if (listItems.length === 0) {
@@ -512,20 +593,24 @@ if (!window.__eduHubMeetLoaded) {
             }
         }
 
-        // Прокручуємо список учасників, якщо в класі багато учнів і список має скрол
-        const listContainer = document.querySelector('[role="list"]')?.parentElement;
+        const mergedParticipants = new Map();
+        mergeIntoParticipantsMap(mergedParticipants, collectCurrentParticipants().participantsMap);
+
+        // Прокручуємо список учасників, якщо в класі багато учнів і список має скрол,
+        // збираючи всіх учасників у mergedParticipants без проміжних викликів runAttendanceTick()
+        const listContainer = findPeopleListScrollContainer();
         if (listContainer && listContainer.scrollHeight > listContainer.clientHeight) {
             const origScroll = listContainer.scrollTop;
             const step = Math.max(150, listContainer.clientHeight);
             for (let pos = 0; pos <= listContainer.scrollHeight; pos += step) {
                 listContainer.scrollTop = pos;
                 await sleep(120);
-                await runAttendanceTick(false);
+                mergeIntoParticipantsMap(mergedParticipants, collectCurrentParticipants().participantsMap);
             }
             listContainer.scrollTop = origScroll;
         }
 
-        const session = await runAttendanceTick(false);
+        const session = await runAttendanceTick(false, mergedParticipants);
 
         if (openedTemporarily) {
             // Залишаємо панель відкритою або не чіпаємо — відкрита панель «Люди» дає 100% точність трекінгу

@@ -50,18 +50,39 @@ if (!window.__classroomSyncLoaded) {
     }
 
     async function ensureGradeInputInRow(r) {
+        if ((!r.row || !document.body.contains(r.row)) && r.studentId) {
+            const foundEl = document.querySelector(`[data-student-id="${CSS.escape(r.studentId)}"]`);
+            const newRow = foundEl ? (foundEl.closest('tr, [role="row"]') || foundEl) : null;
+            if (newRow && document.body.contains(newRow)) {
+                r.row = newRow;
+                r.gradeInput = findGradeInputInRow(newRow);
+                r.gradeContainer = newRow.querySelector('.csHi5d') || (r.gradeInput ? r.gradeInput.closest('td, [role="gridcell"]') : newRow.children[1]);
+            }
+        }
+
+        if (!r.row || !document.body.contains(r.row)) {
+            return null;
+        }
+
         if (r.gradeInput && document.body.contains(r.gradeInput)) {
             return r.gradeInput;
         }
+
+        if (r.row.scrollIntoView) {
+            r.row.scrollIntoView({ block: 'center', behavior: 'instant' });
+        }
+
         const clickTarget = r.gradeContainer || r.row.querySelector('.csHi5d, td:nth-child(2), [jsslot]');
         if (clickTarget) {
             clickTarget.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
             clickTarget.click();
-            await sleep(45);
-            const appeared = findGradeInputInRow(r.row);
-            if (appeared) {
-                r.gradeInput = appeared;
-                return appeared;
+            for (let attempt = 0; attempt < 8; attempt++) {
+                await sleep(50);
+                const appeared = findGradeInputInRow(r.row);
+                if (appeared) {
+                    r.gradeInput = appeared;
+                    return appeared;
+                }
             }
         }
         return null;
@@ -125,6 +146,7 @@ if (!window.__classroomSyncLoaded) {
 
         return {
             row,
+            studentId: row.getAttribute('data-student-id') || null,
             name: rawName,
             gradeInput,
             gradeContainer,
@@ -180,7 +202,7 @@ if (!window.__classroomSyncLoaded) {
         };
     }
 
-    async function writeValueToClassroomInput(input, newValue, badgeText = '') {
+    async function writeValueToClassroomInput(input, newValue, badgeText = '', isRetry = false) {
         if (!input) return false;
         const strVal = String(newValue);
 
@@ -225,6 +247,15 @@ if (!window.__classroomSyncLoaded) {
         input.blur();
         input.dispatchEvent(new FocusEvent('blur', { bubbles: true }));
 
+        await sleep(80);
+
+        if (String(input.value ?? '').trim() !== strVal.trim()) {
+            if (!isRetry) {
+                return writeValueToClassroomInput(input, newValue, badgeText, true);
+            }
+            return false;
+        }
+
         input.style.backgroundColor = '#e6f4ea';
         input.style.borderRadius = '4px';
         input.style.transition = 'background-color 0.25s ease';
@@ -255,7 +286,6 @@ if (!window.__classroomSyncLoaded) {
             }
         }
 
-        await sleep(45);
         return true;
     }
 
@@ -317,7 +347,8 @@ if (!window.__classroomSyncLoaded) {
                         savedRawScores: rawScores,
                         savedPreviewDetails: {},
                         savedAt: Date.now(),
-                        savedSource: detectedMax ? `Classroom (/${detectedMax})` : 'Classroom'
+                        savedSource: detectedMax ? `Classroom (/${detectedMax})` : 'Classroom',
+                        savedClassroomUrl: window.location.href
                     });
 
                     sendResponse({
@@ -423,22 +454,30 @@ if (!window.__classroomSyncLoaded) {
                     );
 
                     let writtenCount = 0;
+                    const failedRows = [];
                     for (const [rowObj, matchInfo] of matched.entries()) {
                         const inputEl = await ensureGradeInputInRow(rowObj);
-                        if (!inputEl) continue;
+                        if (!inputEl) {
+                            failedRows.push(`${rowObj.name} (поле не відкрилось)`);
+                            continue;
+                        }
 
                         const finalVal = matchInfo.value;
                         const fromText = previewDetails[matchInfo.sourceName] || '';
                         const badge = fromText ? `${fromText} → ${finalVal}` : '';
 
-                        await writeValueToClassroomInput(inputEl, finalVal, badge);
+                        const ok = await writeValueToClassroomInput(inputEl, finalVal, badge);
+                        if (!ok) {
+                            failedRows.push(`${rowObj.name} (поле не відкрилось)`);
+                            continue;
+                        }
                         writtenCount++;
                     }
 
                     sendResponse({
                         success: true,
                         count: writtenCount,
-                        unmatched: unmatchedSources
+                        unmatched: [...unmatchedSources, ...failedRows]
                     });
                 } catch (err) {
                     sendResponse({

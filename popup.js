@@ -26,11 +26,16 @@ const state = {
 
 // ---------------- Повідомлення ----------------
 
+let statusHideTimer = null;
+
 function showStatus(text, type = 'success') {
     const banner = document.getElementById('statusBanner');
     if (!banner) return;
-    // Не показуємо зайві зелені банери успіху — залишаємо лише помилки та попередження
-    if (!text || type === 'success') {
+    if (statusHideTimer) {
+        clearTimeout(statusHideTimer);
+        statusHideTimer = null;
+    }
+    if (!text) {
         banner.hidden = true;
         banner.textContent = '';
         return;
@@ -38,6 +43,13 @@ function showStatus(text, type = 'success') {
     banner.hidden = false;
     banner.className = `toast-banner ${type}`;
     banner.textContent = text;
+    if (type === 'success') {
+        statusHideTimer = setTimeout(() => {
+            banner.hidden = true;
+            banner.textContent = '';
+            statusHideTimer = null;
+        }, 4500);
+    }
 }
 
 function showDetails(titleText, items = []) {
@@ -155,7 +167,7 @@ function parseFreeformGradesText(text) {
             const cells = line.split(sep).map(c => c.trim()).filter(c => c !== '');
             if (cells.length < 2) return;
 
-            let nameCandidate = '';
+            const nameParts = [];
             let scoreObj = null;
 
             cells.forEach((cell, cIdx) => {
@@ -169,12 +181,12 @@ function parseFreeformGradesText(text) {
                     return;
                 }
 
-                if (/[а-яіїєґa-z]/i.test(cell) && cell.length > nameCandidate.length) {
-                    nameCandidate = cell;
+                if (/[а-яіїєґa-z]/i.test(cell)) {
+                    nameParts.push(cell);
                 }
             });
 
-            const cleanName = nameCandidate.replace(/^\d+[.)]\s*/, '').replace(/\s+/g, ' ').trim();
+            const cleanName = nameParts.join(' ').replace(/^\d+[.)]\s*/, '').replace(/\s+/g, ' ').trim();
             if (cleanName && scoreObj) {
                 grades[cleanName] = Math.round(scoreObj.raw);
                 rawScores[cleanName] = scoreObj;
@@ -594,7 +606,9 @@ function renderMeetUI() {
         selfBtn.addEventListener('click', async () => {
             if (!state.meetSession?.participants?.[key]) return;
             state.meetSession.participants[key].isSelf = true;
-            await chrome.storage.local.set({ meetSession: state.meetSession });
+            if (state.selectedHistoryId === 'current') {
+                await chrome.storage.local.set({ meetSession: state.meetSession });
+            }
             renderMeetUI();
         });
 
@@ -894,6 +908,9 @@ function bindEvents() {
             });
 
             if (res?.success) {
+                if (crTab.url) {
+                    await chrome.storage.local.set({ savedClassroomUrl: crTab.url });
+                }
                 if (res.detectedMax) {
                     state.detectedClassroomMax = res.detectedMax;
                     syncScaleUI();
@@ -1216,7 +1233,10 @@ function bindEvents() {
                     state.knownClassStudents = res.allClassStudents;
                 }
                 const colNote = res.columnLabel ? ` (${res.columnLabel})` : '';
-                showStatus(`Присутні: ${res.presentCount} · Поставлено «Н»${colNote}: ${res.markedCount}`, 'success');
+                const extNote = res.externatSkippedCount > 0
+                    ? ` · Екстернат пропущено: ${res.externatSkippedCount}`
+                    : '';
+                showStatus(`Присутні: ${res.presentCount} · Поставлено «Н»${colNote}: ${res.markedCount}${extNote}`, 'success');
                 if (res.markedStudents?.length > 0) {
                     showDetails('Поставлено «Н»', res.markedStudents);
                 }
@@ -1436,7 +1456,7 @@ function bindEvents() {
 
     chrome.storage.onChanged.addListener((changes, area) => {
         if (area !== 'local') return;
-        if (changes.meetSession) {
+        if (changes.meetSession && state.selectedHistoryId === 'current') {
             state.meetSession = changes.meetSession.newValue || null;
             renderMeetUI();
         }
@@ -1561,9 +1581,25 @@ async function syncDocsLogFile(requestPerm = false) {
         await writable.close();
 
         if (titleEl) titleEl.textContent = `✓ ${handle.name}`;
-    } catch (_) {
-        await removeDocsLogHandle();
-        if (titleEl) titleEl.textContent = 'Лог-файл у Документах';
+    } catch (err) {
+        const lockErrors = new Set([
+            'NoModificationAllowedError',
+            'InvalidStateError',
+            'NotReadableError'
+        ]);
+        if (err && lockErrors.has(err.name)) {
+            if (titleEl) titleEl.textContent = `Файл відкритий в Excel (${handle.name})`;
+            if (requestPerm) {
+                showStatus('Файл відкритий в Excel — закрийте його для оновлення логу.', 'warning');
+            }
+            return;
+        }
+        if (err?.name === 'NotFoundError') {
+            await removeDocsLogHandle();
+            if (titleEl) titleEl.textContent = 'Лог-файл у Документах';
+            return;
+        }
+        if (titleEl) titleEl.textContent = `Помилка доступу: ${handle.name}`;
     }
 }
 
