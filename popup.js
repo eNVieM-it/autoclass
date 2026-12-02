@@ -19,10 +19,38 @@ const state = {
     meetSession: null,
     meetHistory: [],
     selectedHistoryId: 'current',
+    meetListCollapsed: false,
     nameAliases: {},
     knownClassStudents: [],
     lastUnrecognizedMeetNames: []
 };
+
+const SNAKE_CASE_ARTIFACT_RE = /^[a-z0-9]+(?:_[a-z0-9]+)+$/;
+
+function isArtifactMeetName(name) {
+    return SNAKE_CASE_ARTIFACT_RE.test(String(name || '').trim());
+}
+
+function sanitizeMeetSession(session) {
+    if (!session || !session.participants) return session;
+    const cleaned = {};
+    for (const [k, p] of Object.entries(session.participants)) {
+        if (p && !isArtifactMeetName(p.name)) {
+            cleaned[k] = p;
+        }
+    }
+    return { ...session, participants: cleaned };
+}
+
+function sanitizeMeetHistory(history) {
+    if (!Array.isArray(history)) return [];
+    return history.map(item => ({
+        ...item,
+        participants: Array.isArray(item.participants)
+            ? item.participants.filter(([name]) => !isArtifactMeetName(name))
+            : []
+    }));
+}
 
 // ---------------- Повідомлення ----------------
 
@@ -403,6 +431,7 @@ async function refreshNzColumns(showToast = false) {
 
             if (nzHint) {
                 nzHint.textContent = `${info.studentCount} учн.`;
+                nzHint.hidden = !(info.studentCount > 0);
             }
             if (showToast) {
                 showStatus(`Оновлено колонки журналу (${state.nzColumns.length} дат).`, 'success');
@@ -448,6 +477,7 @@ function getCheckedPresentNames() {
     if (!session || !session.participants) return [];
     const names = [];
     for (const p of Object.values(session.participants)) {
+        if (isArtifactMeetName(p?.name)) continue;
         if (isParticipantChecked(p, session)) {
             names.push(p.name);
         }
@@ -495,10 +525,13 @@ function renderMeetUI() {
     const listEl = document.getElementById('meetParticipantsList');
     const navPill = document.getElementById('meetNavCount');
     const searchRow = document.getElementById('meetSearchRow');
+    const toggleBtn = document.getElementById('toggleMeetListBtn');
+    const toggleText = document.getElementById('meetListToggleText');
+    const toggleChevron = document.getElementById('meetListToggleChevron');
     const filterQuery = (document.getElementById('meetSearchInput')?.value || '').trim().toLowerCase();
 
     const entries = session?.participants
-        ? Object.entries(session.participants).filter(([, p]) => !p.isSelf)
+        ? Object.entries(session.participants).filter(([, p]) => p && !p.isSelf && !isArtifactMeetName(p.name))
         : [];
 
     let checkedTotal = 0;
@@ -520,6 +553,24 @@ function renderMeetUI() {
         }
     }
 
+    const collapsed = Boolean(state.meetListCollapsed);
+    if (toggleBtn) {
+        toggleBtn.setAttribute('aria-expanded', String(!collapsed));
+        toggleBtn.classList.toggle('is-collapsed', collapsed);
+    }
+    if (toggleText) {
+        toggleText.textContent = entries.length > 0
+            ? (collapsed ? `Список учнів (${checkedTotal} з ${entries.length})` : `Список учнів (${entries.length})`)
+            : 'Список учнів (0)';
+    }
+    if (toggleChevron) {
+        toggleChevron.textContent = collapsed ? '▾' : '▴';
+    }
+
+    if (listEl) {
+        listEl.hidden = collapsed;
+    }
+
     if (!session || entries.length === 0) {
         if (metaEl) metaEl.textContent = 'учн.';
         if (searchRow) searchRow.hidden = true;
@@ -536,7 +587,7 @@ function renderMeetUI() {
 
     const durationMins = Math.max(1, Math.round(((session.updatedAt || Date.now()) - (session.startedAt || Date.now())) / 60000));
     if (metaEl) metaEl.textContent = `учн. · ${durationMins} хв`;
-    if (searchRow) searchRow.hidden = entries.length < 6;
+    if (searchRow) searchRow.hidden = collapsed || entries.length < 6;
 
     entries.sort((a, b) => a[1].name.localeCompare(b[1].name, 'uk'));
 
@@ -713,8 +764,8 @@ async function inspectCurrentBrowserContext() {
 
         try {
             const res = await sendMessageWithFallback(tab.id, 'meet.js', { action: 'getMeetStatus' });
-            if (res?.session) {
-                state.meetSession = res.session;
+            if (res?.session && state.selectedHistoryId === 'current') {
+                state.meetSession = sanitizeMeetSession(res.session);
                 renderMeetUI();
             }
         } catch (_) { /* ignore */ }
@@ -742,11 +793,26 @@ async function inspectCurrentBrowserContext() {
             if (info?.success && info.totalStudents > 0) {
                 state.detectedClassroomMax = info.detectedMax || null;
                 if (crHint) {
-                    crHint.hidden = true;
+                    const text = info.detectedMax
+                        ? `${info.totalStudents} учн. · /${info.detectedMax}`
+                        : `${info.totalStudents} учн.`;
+                    crHint.textContent = text;
+                    crHint.hidden = false;
                 }
                 syncScaleUI();
+            } else if (crHint) {
+                crHint.textContent = '';
+                crHint.hidden = true;
             }
-        } catch (_) { /* ignore */ }
+        } catch (_) {
+            if (crHint) {
+                crHint.textContent = '';
+                crHint.hidden = true;
+            }
+        }
+    } else if (crHint) {
+        crHint.textContent = '';
+        crHint.hidden = true;
     }
 
     // Підтягуємо колонки дат із NZ.ua (якщо вкладка відкрита у вікні)
@@ -1090,17 +1156,24 @@ function bindEvents() {
 
     // ---------------- Дії Google Meet та «Н» ----------------
 
+    document.getElementById('toggleMeetListBtn')?.addEventListener('click', async () => {
+        state.meetListCollapsed = !state.meetListCollapsed;
+        await chrome.storage.local.set({ meetListCollapsed: state.meetListCollapsed });
+        renderMeetUI();
+    });
+
     document.getElementById('meetHistorySelect')?.addEventListener('change', async (e) => {
         const val = e.target.value;
         state.selectedHistoryId = val;
         if (val === 'current') {
             const localData = await chrome.storage.local.get(['meetSession']);
-            state.meetSession = localData.meetSession || null;
+            state.meetSession = sanitizeMeetSession(localData.meetSession || null);
         } else {
             const found = state.meetHistory.find(h => h.id === val);
             if (found) {
                 const participantsObj = {};
                 (found.participants || []).forEach(([name, sec], idx) => {
+                    if (isArtifactMeetName(name)) return;
                     participantsObj[`hist_${idx}`] = {
                         name,
                         totalSeconds: sec,
@@ -1131,12 +1204,13 @@ function bindEvents() {
         if (!clearHistoryArmed) {
             clearHistoryArmed = true;
             if (img) img.src = 'icons/fa/trash-confirm.svg';
-            if (btn) btn.title = 'Натисніть ще раз, щоб підтвердити очищення';
+            if (btn) btn.title = 'Натисніть ще раз для підтвердження';
+            showStatus('Натисніть ще раз для підтвердження очищення', 'warning');
             clearTimeout(clearHistoryConfirmTimer);
             clearHistoryConfirmTimer = setTimeout(() => {
                 clearHistoryArmed = false;
                 if (img) img.src = 'icons/fa/trash.svg';
-                if (btn) btn.title = 'Очистити історію уроків';
+                if (btn) btn.title = 'Видалити обраний урок або очистити історію';
             }, 3500);
             return;
         }
@@ -1144,7 +1218,23 @@ function bindEvents() {
         clearHistoryArmed = false;
         clearTimeout(clearHistoryConfirmTimer);
         if (img) img.src = 'icons/fa/trash.svg';
-        if (btn) btn.title = 'Очистити історію уроків';
+        if (btn) btn.title = 'Видалити обраний урок або очистити історію';
+
+        if (state.selectedHistoryId !== 'current') {
+            const targetId = state.selectedHistoryId;
+            state.meetHistory = state.meetHistory.filter(h => h.id !== targetId);
+            state.selectedHistoryId = 'current';
+            await Promise.all([
+                chrome.storage.local.set({ meetHistory: state.meetHistory.slice(0, 25) }),
+                chrome.storage.sync.set({ cloudMeetHistory: state.meetHistory.slice(0, 8) }).catch(() => {})
+            ]);
+            const localData = await chrome.storage.local.get(['meetSession']);
+            state.meetSession = sanitizeMeetSession(localData.meetSession || null);
+            populateMeetHistorySelect();
+            renderMeetUI();
+            showStatus('Обраний урок видалено з історії.', 'success');
+            return;
+        }
 
         state.meetHistory = [];
         state.selectedHistoryId = 'current';
@@ -1152,10 +1242,29 @@ function bindEvents() {
             chrome.storage.local.remove(['meetHistory']),
             chrome.storage.sync.remove(['cloudMeetHistory']).catch(() => {})
         ]);
-        const localData = await chrome.storage.local.get(['meetSession']);
-        state.meetSession = localData.meetSession || null;
+
+        let hasActiveCall = false;
+        const meetTab = await findTabByHost('meet.google.com');
+        if (meetTab) {
+            try {
+                const statusRes = await sendMessageWithFallback(meetTab.id, 'meet.js', { action: 'getMeetStatus' });
+                hasActiveCall = Boolean(statusRes?.inCall);
+            } catch (_) { /* ignore */ }
+        }
+
+        if (!hasActiveCall) {
+            state.meetSession = null;
+            await chrome.storage.local.remove(['meetSession']);
+            chrome.runtime.sendMessage({ action: 'clearMeetBadge' }).catch(() => {});
+            renderUnrecognizedMeetLinker([]);
+        } else {
+            const localData = await chrome.storage.local.get(['meetSession']);
+            state.meetSession = sanitizeMeetSession(localData.meetSession || null);
+        }
+
         populateMeetHistorySelect();
         renderMeetUI();
+        showStatus(hasActiveCall ? 'Історію уроків очищено.' : 'Історію та поточний список очищено.', 'success');
     });
 
     document.getElementById('meetSearchInput')?.addEventListener('input', () => {
@@ -1172,7 +1281,10 @@ function bindEvents() {
             }
             const res = await sendMessageWithFallback(meetTab.id, 'meet.js', { action: 'scanMeetNow' });
             if (res?.success && res.session) {
-                state.meetSession = res.session;
+                state.selectedHistoryId = 'current';
+                const histSel = document.getElementById('meetHistorySelect');
+                if (histSel) histSel.value = 'current';
+                state.meetSession = sanitizeMeetSession(res.session);
                 renderMeetUI();
                 showStatus(`Оновлено: ${res.count} учн.`, 'success');
             } else {
@@ -1185,17 +1297,28 @@ function bindEvents() {
 
     document.getElementById('resetMeetBtn')?.addEventListener('click', async () => {
         try {
+            state.selectedHistoryId = 'current';
+            const histSel = document.getElementById('meetHistorySelect');
+            if (histSel) histSel.value = 'current';
+            state.meetSession = null;
+            await chrome.storage.local.remove(['meetSession']);
+            chrome.runtime.sendMessage({ action: 'clearMeetBadge' }).catch(() => {});
+
             const meetTab = await findTabByHost('meet.google.com');
+            let inCall = false;
             if (meetTab) {
-                const res = await sendMessageWithFallback(meetTab.id, 'meet.js', { action: 'resetMeetSession' });
-                state.meetSession = res?.session || null;
-            } else {
-                state.meetSession = null;
-                await chrome.storage.local.remove(['meetSession']);
+                try {
+                    const res = await sendMessageWithFallback(meetTab.id, 'meet.js', { action: 'resetMeetSession' });
+                    inCall = Boolean(res?.inCall);
+                    state.meetSession = inCall ? sanitizeMeetSession(res?.session || null) : null;
+                } catch (_) {
+                    state.meetSession = null;
+                }
             }
+
             renderUnrecognizedMeetLinker([]);
             renderMeetUI();
-            showStatus('Новий урок розпочато.', 'success');
+            showStatus(inCall ? 'Новий урок розпочато.' : 'Поточний список Meet очищено.', 'success');
         } catch (err) {
             showStatus(err.message, 'error');
         }
@@ -1457,7 +1580,7 @@ function bindEvents() {
     chrome.storage.onChanged.addListener((changes, area) => {
         if (area !== 'local') return;
         if (changes.meetSession && state.selectedHistoryId === 'current') {
-            state.meetSession = changes.meetSession.newValue || null;
+            state.meetSession = sanitizeMeetSession(changes.meetSession.newValue || null);
             renderMeetUI();
         }
     });
@@ -1540,11 +1663,34 @@ function buildMeetHistoryCsv(history) {
     return csv;
 }
 
-async function syncDocsLogFile(requestPerm = false) {
+function setDocsLogButtonLabel(mainText, subText = '') {
     const titleEl = document.getElementById('docsLogBtnTitle');
+    const btnEl = document.getElementById('bindDocumentsLogBtn');
+    if (btnEl) {
+        btnEl.title = subText
+            ? `${mainText} — ${subText}`
+            : 'Для просунутих: обрати файл у папці Документи для автоматичного запису всіх уроків';
+    }
+    if (!titleEl) return;
+    titleEl.textContent = '';
+
+    const mainSpan = document.createElement('span');
+    mainSpan.className = 'diagram-main-line';
+    mainSpan.textContent = mainText;
+    titleEl.appendChild(mainSpan);
+
+    if (subText) {
+        const subSpan = document.createElement('span');
+        subSpan.className = 'diagram-subtitle';
+        subSpan.textContent = subText;
+        titleEl.appendChild(subSpan);
+    }
+}
+
+async function syncDocsLogFile(requestPerm = false) {
     const handle = await getDocsLogHandle();
     if (!handle) {
-        if (titleEl) titleEl.textContent = 'Лог-файл у Документах';
+        setDocsLogButtonLabel('Лог-файл у Документах');
         return;
     }
 
@@ -1554,7 +1700,7 @@ async function syncDocsLogFile(requestPerm = false) {
             perm = await handle.requestPermission({ mode: 'readwrite' });
         }
         if (perm !== 'granted') {
-            if (titleEl) titleEl.textContent = `Підтвердити: ${handle.name}`;
+            setDocsLogButtonLabel('Підтвердити лог Meet', handle.name);
             return;
         }
 
@@ -1580,7 +1726,7 @@ async function syncDocsLogFile(requestPerm = false) {
         await writable.write(mergedCsv);
         await writable.close();
 
-        if (titleEl) titleEl.textContent = `✓ ${handle.name}`;
+        setDocsLogButtonLabel('Лог Meet підключено', handle.name);
     } catch (err) {
         const lockErrors = new Set([
             'NoModificationAllowedError',
@@ -1588,7 +1734,7 @@ async function syncDocsLogFile(requestPerm = false) {
             'NotReadableError'
         ]);
         if (err && lockErrors.has(err.name)) {
-            if (titleEl) titleEl.textContent = `Файл відкритий в Excel (${handle.name})`;
+            setDocsLogButtonLabel('Файл відкритий в Excel', handle.name);
             if (requestPerm) {
                 showStatus('Файл відкритий в Excel — закрийте його для оновлення логу.', 'warning');
             }
@@ -1596,10 +1742,10 @@ async function syncDocsLogFile(requestPerm = false) {
         }
         if (err?.name === 'NotFoundError') {
             await removeDocsLogHandle();
-            if (titleEl) titleEl.textContent = 'Лог-файл у Документах';
+            setDocsLogButtonLabel('Лог-файл у Документах');
             return;
         }
-        if (titleEl) titleEl.textContent = `Помилка доступу: ${handle.name}`;
+        setDocsLogButtonLabel('Помилка доступу до логу', handle.name);
     }
 }
 
@@ -1607,7 +1753,7 @@ async function syncDocsLogFile(requestPerm = false) {
 
 document.addEventListener('DOMContentLoaded', async () => {
     const [stored, syncStored] = await Promise.all([
-        chrome.storage.local.get(['scaleSettings', 'meetSession', 'meetHistory', 'nameAliases']),
+        chrome.storage.local.get(['scaleSettings', 'meetSession', 'meetHistory', 'nameAliases', 'meetListCollapsed']),
         chrome.storage.sync.get(['cloudMeetHistory']).catch(() => ({}))
     ]);
 
@@ -1624,8 +1770,11 @@ document.addEventListener('DOMContentLoaded', async () => {
             mergedMap.set(item.id, item);
         }
     });
-    state.meetHistory = Array.from(mergedMap.values()).sort((a, b) => (b.startedAt || 0) - (a.startedAt || 0));
-    state.meetSession = stored.meetSession || null;
+    state.meetHistory = sanitizeMeetHistory(
+        Array.from(mergedMap.values()).sort((a, b) => (b.startedAt || 0) - (a.startedAt || 0))
+    );
+    state.meetSession = sanitizeMeetSession(stored.meetSession || null);
+    state.meetListCollapsed = Boolean(stored.meetListCollapsed);
     state.nameAliases = stored.nameAliases || {};
 
     bindEvents();

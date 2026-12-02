@@ -669,13 +669,30 @@ if (!window.__eduHubMeetLoaded) {
         if (request?.action === 'resetMeetSession') {
             (async () => {
                 try {
+                    const inCall = isActivelyInCall();
+                    if (!inCall) {
+                        cachedSession = null;
+                        wasInCall = false;
+                        await chrome.storage.local.remove(['meetSession']);
+                        updateFloatingPill(null, false);
+                        try {
+                            await chrome.runtime.sendMessage({ action: 'clearMeetBadge' });
+                        } catch (_) { /* ignore */ }
+                        sendResponse({
+                            success: true,
+                            inCall: false,
+                            session: null
+                        });
+                        return;
+                    }
+
                     const meetingCode = getMeetingCode() || 'manual';
                     await ensureSession(meetingCode, true);
                     lastTickTime = Date.now();
-                    const session = isActivelyInCall() ? await runAttendanceTick(false) : cachedSession;
+                    const session = await runAttendanceTick(false);
                     sendResponse({
                         success: true,
-                        inCall: isActivelyInCall(),
+                        inCall: true,
                         session
                     });
                 } catch (err) {
